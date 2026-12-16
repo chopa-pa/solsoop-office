@@ -111,6 +111,8 @@ textarea{min-height:90px;resize:vertical}
 .msg.me{align-self:flex-end;background:var(--primary);color:#fff}
 .msg.think{color:var(--muted-fg);font-style:italic}
 .msg .w{display:block;font-size:11px;opacity:.7;margin-top:3px}
+.msg .rp{display:block;font-size:11px;opacity:.7;margin-bottom:3px;border-left:2px solid currentColor;padding-left:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btn .ico{width:18px;height:18px;margin-right:3px}
 .prop{border:1px solid var(--border-strong);border-radius:10px;padding:8px 10px;margin-top:8px;background:#fff;color:var(--fg);white-space:pre-wrap}
 .prop b{display:block;margin-bottom:2px}
 .ico{width:32px;height:32px;border-radius:50%;object-fit:cover;flex:none;vertical-align:middle;background:var(--muted)}
@@ -192,7 +194,7 @@ textarea{min-height:90px;resize:vertical}
     </section>
     <section id="officeCol">
       <h2>사무실 <small>직원을 누르면 대화합니다</small></h2>
-      <div class="row" style="margin:0 0 14px;gap:8px"><button class="btn" id="teamBtn" style="flex:1;justify-content:center">💬 솔숲 단톡방</button><button class="btn" id="gameBtn" style="flex:1;justify-content:center">🎮 놀이방 · 인사고과</button></div>
+      <div class="row" style="margin:0 0 14px;gap:8px"><button class="btn" id="teamBtn" style="flex:1;justify-content:center">💬 회의실</button><button class="btn" id="gameBtn" style="flex:1;justify-content:center">🎮 놀이방 · 인사고과</button></div>
       <div class="desks" id="desks"></div>
       <p class="note">직원과 대화하다가 「이대로 맡기기」를 누르면 일감이 됩니다. 윈도우 서버의 직원이 끝까지 만들고, 글은 밀크(Codex)가 검수한 뒤 「확인 대기」에 올립니다.<br>게시·채널 수정·드라이브 저장은 「승인 · 실행」을 누르면 직원이 직접 합니다. 로그인·결제·문자 발송은 쵸파파가 합니다.</p>
     </section>
@@ -227,7 +229,7 @@ const STATUS = {idle:'쉬는 중',working:'일하는 중',waiting:'확인 기다
 const PEOPLE = {'lottopet@gmail.com':'쵸파파','withzoo2018@gmail.com':'쵸파맘'};
 const RS = {queued:['대기',''], running:['실행 중','running'], error:['막힘','error']};
 let chatSid = null, chatSeq = 0, chatThinking = false, chatHtml = '';
-let points = [], judges = {review:0, manager:0}, game = {};
+let points = [], judges = {review:0, manager:0}, game = {}, crew = [];
 const chatHeard = {};
 let me = '', staff = [], tasks = [], openTask = null, showAllDone = false, runsToday = 0, loadSeq = 0, showSeq = 0;
 const $ = s => document.querySelector(s);
@@ -258,14 +260,16 @@ async function load(){
   if (a.error || b.error){ toast('불러오기 실패: ' + (a.error || b.error).message); return; }
   staff = a.data; tasks = b.data; runsToday = c.error ? '–' : (c.count || 0);
   const ws = weekStart();
-  const [pp, gg, jr, jm] = await Promise.all([
+  const [pp, gg, jr, jm, cr] = await Promise.all([
     sb.from('office_points').select('staff_id,task_id,kind,pts').gte('at', ws),
     sb.from('office_game').select('*'),
     sb.from('office_log').select('*', {count:'exact', head:true}).eq('staff_id', 'review').like('text', '%검수함%').gte('at', ws),
-    sb.from('office_log').select('*', {count:'exact', head:true}).eq('staff_id', 'manager').like('text', '%맡김%').gte('at', ws)
+    sb.from('office_log').select('*', {count:'exact', head:true}).eq('staff_id', 'manager').like('text', '%맡김%').gte('at', ws),
+    sb.from('office_crew').select('*').order('sort')
   ]);
   if (seq !== loadSeq) return;
   points = pp.data || []; game = Object.fromEntries((gg.data || []).map(g => [g.key, g.value || {}]));
+  if (cr.data) crew = cr.data;
   judges = {review: jr.count || 0, manager: jm.count || 0};
   render(); sched(); if (gameOn) renderPick();
   if (openTask){ const t = tasks.find(x => x.id === openTask); if (t){ if (typing()) taskStale = true; else showTask(t.id, true); } }
@@ -288,6 +292,7 @@ function render(){
     return `<div class="col ${c}"><div class="col-h"><span>${name}</span><span class="n">${total}</span></div><div class="col-b">${body}${more}</div></div>`;
   }).join('');
   if (gameOn) renderRank();
+  $('#teamBtn').textContent = defRoom() === 'crew' ? '💬 회의실' : '💬 솔숲 단톡방';
   $('#desks').innerHTML = staff.map(s => {
     const mine = tasks.filter(t => t.staff_id === s.id && t.col !== 'done').length;
     if (!s.bubble && s.status === 'idle' && life(s).hunger < 30) s = {...s, bubble: SNACK[s.species || 'cat'][1] + ' 먹고 싶어요…'};
@@ -622,11 +627,22 @@ function staffList(){
     <div class="col-b" style="padding:0;margin-top:8px">${staff.map(s => `<button class="task" data-cfg="${esc(s.id)}"><div class="t">${ico(s)} ${esc(s.name)}</div><div class="m"><span>${esc(s.role)}</span></div></button>`).join('')}</div>`);
 }
 const TEAM = {id:'team', emoji:'💬', name:'솔숲 단톡방', role:'직원 모두'};
+// 회의실(room='crew'): 서버 다리(server/bridge.py)가 사람 글(role=user, state=pending)을 집어 AgentPeerChat 그룹으로 보내고, 봇 답을 role=staff·bot·reply_to 로 넣는다
+const CREW = {id:'crew', emoji:'💬', name:'회의실', role:'봇 직원 다섯이 함께 이야기합니다'};
+const ROOMS = {team: TEAM, crew: CREW};
+// 기본 방 = office_game 의 default_room. 되돌리기 때 {"room":"team"} 으로 바꾸면 화면을 다시 올리지 않아도 단톡방이 열리고 회의실은 잠김
+const defRoom = () => game.default_room?.room === 'team' ? 'team' : 'crew';
+const CREW_ST = {pending:'보낼 차례', sending:'보내는 중', sent:'전달됨', error:'전달 못 함', held:'보류'};
+const crewName = c => `${c.bot}(${sById(c.animal_id)?.name || c.animal_id || ''})`;
+// 다리와 같은 규칙: 글에 「@봇이름」이 있으면 그 봇, 없으면 클로드
+const called = text => { const n = crew.filter(c => text.includes('@' + c.bot)).map(c => c.bot); return n.length ? n : ['클로드']; };
 async function openChat(sid, keep){
-  const team = sid === 'team', s = team ? TEAM : sById(sid); if (!s) return;
+  const room = ROOMS[sid] ? sid : null, team = !!room;   // team: 여럿이 쓰는 방(단톡방·회의실)
+  const s = room ? {...ROOMS[sid], name: sid === 'team' && defRoom() === 'crew' ? '지난 단톡방' : ROOMS[sid].name} : sById(sid); if (!s) return;
+  const canWrite = !room || sid === defRoom();   // 기본 방이 아닌 방은 읽기만
   const seq = ++chatSeq; openTask = null;
   let qq = sb.from('office_chat').select('*');
-  qq = team ? qq.eq('room', 'team') : qq.eq('staff_id', sid).is('room', null);
+  qq = room ? qq.eq('room', room) : qq.eq('staff_id', sid).is('room', null);
   const {data, error} = await qq.order('at', {ascending:false}).order('id', {ascending:false}).limit(60);
   if (seq !== chatSeq) return;
   if (error){ toast('대화 불러오기 실패: ' + error.message); return; }
@@ -634,42 +650,69 @@ async function openChat(sid, keep){
   chatSid = sid;
   const msgs = (data || []).reverse();
   chatThinking = msgs.some(m => m.role === 'user' && (m.state === 'pending' || m.state === 'thinking'));
+  let think = team ? '직원들이 답하는 중…' : esc(s.name) + (/[가-힣]/.test(s.name.slice(-1)) && (s.name.slice(-1).charCodeAt(0) - 0xAC00) % 28 ? '이' : '가') + ' 생각하는 중…';
+  if (room === 'crew'){   // 다리가 보내는 동안, 또는 보낸 뒤 5분 안에 봇 답이 아직 없으면 기다림 표시(4초마다 다시 읽음)
+    const u = [...msgs].reverse().find(m => m.role === 'user');
+    const sending = u && ['pending','sending'].includes(u.state);
+    chatThinking = !!u && (sending || u.state === 'sent' && Date.now() - new Date(u.at) < 300e3 && !msgs.some(m => m.role === 'staff' && m.id > u.id));
+    think = sending ? '보내는 중…' : esc(called(u?.text || '').join('·')) + ' 답 기다리는 중…';
+  }
   const bub = m => {
     const mine = m.role === 'user';
     const prop = !mine && m.proposal ? `<div class="prop"><b>${esc(m.proposal.title)}</b>${m.proposal.detail ? esc(m.proposal.detail) : ''}<div class="row" style="margin-top:6px">${m.task_id ? `<button class="btn sm" data-open="${esc(m.task_id)}">#${esc(m.task_id)}로 맡김 · 보기</button>` : `<button class="btn primary sm" data-prop="${esc(m.id)}">이대로 맡기기</button>`}</div></div>` : '';
-    const from = team && !mine ? `<b style="display:block;font-size:12px;margin-bottom:2px">${esc(m.who || '')}</b>` : '';
+    const c = m.bot && crew.find(x => x.bot === m.bot);
+    const from = team && !mine ? `<b style="display:block;font-size:12px;margin-bottom:2px">${esc(c ? crewName(c) : m.who || '')}</b>` : '';
     const face = mine ? '' : ico(sById(m.staff_id) || s);
-    const b = `<div class="msg ${mine ? 'me' : ''}">${from}${linkify(m.text)}${prop}<span class="w">${mine ? esc(m.who || '') + ' · ' : ''}${when(m.at)}${m.state === 'error' ? ' · 답 못 받음' : ''}</span></div>`;
+    const o = m.reply_to && msgs.find(x => x.id === m.reply_to);
+    const rp = m.reply_to ? `<span class="rp">↪ ${o ? esc(`${o.who || ''}: ${o.text}`.replace(/\s+/g, ' ').slice(0, 40)) : '#' + esc(m.reply_to) + ' 글'}에 답</span>` : '';
+    const st = room === 'crew' && mine ? (CREW_ST[m.state] ? ' · ' + CREW_ST[m.state] : '') : m.state === 'error' ? ' · 답 못 받음' : '';
+    const b = `<div class="msg ${mine ? 'me' : ''}">${from}${rp}${linkify(m.text)}${prop}<span class="w">${mine ? esc(m.who || '') + ' · ' : ''}${when(m.at)}${st}</span></div>`;
     return mine ? b : `<div class="mrow">${face}${b}</div>`;
   };
-  const inner = (msgs.map(bub).join('') || `<div class="empty">${esc(s.name)}에게 하고 싶은 말을 적어 보세요. 일을 정하면 「이대로 맡기기」 버튼이 나옵니다.</div>`)
-    + (chatThinking ? `<div class="msg think">${team ? '직원들이 답하는 중…' : esc(s.name) + (/[가-힣]/.test(s.name.slice(-1)) && (s.name.slice(-1).charCodeAt(0) - 0xAC00) % 28 ? '이' : '가') + ' 생각하는 중…'}</div>` : '');
+  const empty = room === 'crew' ? '회의실이 새로 열렸습니다. 아래에서 직원을 골라 불러 보세요. 부르지 않으면 클로드가 답합니다.' : `${esc(s.name)}에게 하고 싶은 말을 적어 보세요. 일을 정하면 「이대로 맡기기」 버튼이 나옵니다.`;
+  const inner = (msgs.map(bub).join('') || `<div class="empty">${empty}</div>`)
+    + (chatThinking ? `<div class="msg think">${think}</div>` : '');
   // 새로 온 직원 말의 목소리 재생(열어 둔 창에서만, 처음 열 때 있던 말은 안 틂). 목소리 파일은 글보다 몇 초 늦게 붙음
   if (!wasOpen) chatHeard[sid] = new Set(msgs.filter(m => m.audio).map(m => m.id));
   else msgs.filter(m => m.role === 'staff' && m.audio && !chatHeard[sid].has(m.id)).forEach(m => { chatHeard[sid].add(m.id); playUrl(m.audio); });
   // 이미 열린 대화 창이면 말 목록만 바꾼다 — 입력 칸을 다시 그리면 치던 글(한글 조합)·커서가 튕김(11-23 쵸파파)
-  if (wasOpen && box && $('#cIn')){
+  if (wasOpen && box){
     if (chatHtml !== inner){ chatHtml = inner; box.innerHTML = inner; if (atEnd) box.scrollTop = box.scrollHeight; }
     return;
   }
+  const other = room && (room === 'crew' ? 'team' : 'crew');
+  const swap = other ? `<button class="btn sm" data-room="${other}">${other === 'team' ? '지난 단톡방' : '회의실'} 보기</button>` : '';
+  // 회의실: 직원 칩을 누르면 글 앞에 「@봇이름」을 넣고 뺌(다리가 이 글자로 받을 봇을 정함)
+  const chips = room === 'crew' && canWrite ? `<div class="row" style="margin:8px 0 0;gap:6px">${crew.map(c => `<button class="btn sm" data-at="${esc(c.bot)}" title="${esc(crewName(c) + ' — ' + c.role)}">${ico(sById(c.animal_id))}@${esc(c.bot)}</button>`).join('')}</div>` : '';
+  const write = canWrite ? `${chips}<textarea id="cIn" placeholder="${room === 'crew' ? '직원을 고르거나 @이름을 적으면 그 직원이 답합니다. 부르지 않으면 클로드가 답합니다.' : team ? '이름을 부르면 그 직원이, 「다들」이라고 하면 모두 답합니다. 부르지 않으면 쵸파가 답합니다.' : '예) 오늘 눈 온 거로 릴스 하나 만들자. 답을 기다리는 동안에도 더 적어 보내도 됩니다.'}" style="min-height:70px${chips ? ';margin-top:8px' : ''}"></textarea>
+    <div class="row"><button class="btn primary" id="cGo">보내기</button><span class="hint" style="font-size:12px">Ctrl+Enter로도 보냅니다</span><span style="flex:1"></span><button class="btn sm voiceBtn" data-voice="1"></button>${team ? swap : `<button class="btn sm" data-cfg="${esc(sid)}">지침 보기</button>`}</div>`
+    : `<div class="row" style="margin-top:10px"><span class="sub" style="margin:0;flex:1">${room === 'team' ? '지난 단톡방은 읽기만 합니다. 새 대화는 회의실에서 해 주세요.' : '회의실은 지금 잠겨 있습니다. 읽기만 됩니다.'}</span>${swap}</div>`;
   openModal(`<h3><span>${team ? esc(s.emoji) : ico(s, 'big')} ${esc(s.name)} <small style="font-weight:500;color:var(--muted-fg);font-size:14px">${esc(s.role)}</small></span><button class="x" data-close>×</button></h3>
     ${team ? '' : `<div class="treats"><button class="btn sm" id="cFeed">${SNACK[s.species || 'cat'][0]} 주기</button>${gaugeHtml(s).replace('class="gauges"', 'class="gauges" style="margin:0;flex:1;max-width:160px"')}</div>`}
     <div class="chat" id="cBox">${chatHtml = inner}</div>
-    <textarea id="cIn" placeholder="${team ? '이름을 부르면 그 직원이, 「다들」이라고 하면 모두 답합니다. 부르지 않으면 쵸파가 답합니다.' : '예) 오늘 눈 온 거로 릴스 하나 만들자. 답을 기다리는 동안에도 더 적어 보내도 됩니다.'}" style="min-height:70px"></textarea>
-    <div class="row"><button class="btn primary" id="cGo">보내기</button><span class="hint" style="font-size:12px">Ctrl+Enter로도 보냅니다</span><span style="flex:1"></span><button class="btn sm voiceBtn" data-voice="1"></button>${team ? '' : `<button class="btn sm" data-cfg="${esc(sid)}">지침 보기</button>`}</div>`);
-  setVoiceBtn();
+    ${write}`);
   const nb = $('#cBox'); nb.scrollTop = nb.scrollHeight;
+  if (!canWrite) return;
+  setVoiceBtn();
+  const markAt = () => document.querySelectorAll('[data-at]').forEach(b => b.classList.toggle('primary', $('#cIn').value.includes('@' + b.dataset.at)));
+  document.querySelectorAll('[data-at]').forEach(b => b.onclick = () => {
+    const ta = $('#cIn'), at = '@' + b.dataset.at;
+    ta.value = ta.value.includes(at) ? ta.value.replace(at, '').replace(/^\s+/, '') : at + ' ' + ta.value;
+    markAt(); ta.focus();
+  });
   const send = async () => {
     const text = $('#cIn').value.trim(); if (!text) return;
     $('#cGo').disabled = true;
-    const {error} = await sb.from('office_chat').insert(team ? {room:'team', staff_id: null, role:'user', who: me, text, state:'pending'} : {staff_id: sid, role:'user', who: me, text, state:'pending'});
+    // 회의실 글은 다리가 room=crew·role=user·state=pending 으로 집는다(staff_id 없음 → 1:1 러너도 안 집음)
+    const {error} = await sb.from('office_chat').insert(team ? {room, staff_id: null, role:'user', who: me, text, state:'pending'} : {staff_id: sid, role:'user', who: me, text, state:'pending'});
     $('#cGo').disabled = false;
     if (error){ toast('보내기 실패: ' + error.message); return; }
-    $('#cIn').value = ''; $('#cBox').scrollTop = 1e9; openChat(sid, true);
+    $('#cIn').value = ''; markAt(); $('#cBox').scrollTop = 1e9; openChat(sid, true);
   };
   $('#cGo').onclick = send;
   document.querySelector('[data-voice]').onclick = toggleVoice;
   if ($('#cFeed')) $('#cFeed').onclick = () => feed(sid);
+  $('#cIn').oninput = markAt;
   $('#cIn').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)){ e.preventDefault(); send(); } };
 }
 async function takeProposal(cid, btn){
@@ -703,6 +746,7 @@ document.addEventListener('click', e => {
   const pa = e.target.closest('[data-pat]'); if (pa){ pat(pa.dataset.pat); return; }
   const tk2 = e.target.closest('[data-talk]'); if (tk2){ openChat(tk2.dataset.talk); return; }
   const cf = e.target.closest('[data-cfg]'); if (cf){ showStaff(cf.dataset.cfg); return; }
+  const rm = e.target.closest('[data-room]'); if (rm){ openChat(rm.dataset.room); return; }
   const op = e.target.closest('[data-open]'); if (op){ showTask(+op.dataset.open); return; }
   const pr = e.target.closest('[data-prop]'); if (pr){ takeProposal(+pr.dataset.prop, pr); return; }
   const mv = e.target.closest('[data-move]'); if (mv){ moveTask(mv.dataset.move, +mv.dataset.id, mv.dataset.from); return; }
@@ -711,7 +755,7 @@ document.addEventListener('click', e => {
 });
 $('#newTask').onclick = newTask;
 $('#staffCfg').onclick = staffList;
-$('#teamBtn').onclick = () => openChat('team');
+$('#teamBtn').onclick = () => openChat(defRoom());
 $('#gameBtn').onclick = openGame;
 $('#gameBack').onclick = closeGame;
 $('#voiceBtn').onclick = toggleVoice;
@@ -739,7 +783,7 @@ async function start(){
     .on('postgres_changes', {event:'*', schema:'public', table:'office_staff'}, again)
     .on('postgres_changes', {event:'*', schema:'public', table:'office_points'}, again)
     .on('postgres_changes', {event:'*', schema:'public', table:'office_game'}, again)
-    .on('postgres_changes', {event:'*', schema:'public', table:'office_chat'}, p => { const r = p.new || p.old; if (chatSid && (chatSid === 'team' ? r?.room === 'team' : r?.staff_id === chatSid && !r?.room)) openChat(chatSid, true); }).subscribe();
+    .on('postgres_changes', {event:'*', schema:'public', table:'office_chat'}, p => { const r = p.new || p.old; if (chatSid && (ROOMS[chatSid] ? r?.room === chatSid : r?.staff_id === chatSid && !r?.room)) openChat(chatSid, true); }).subscribe();
   setInterval(() => { if (chatSid && chatThinking) openChat(chatSid, true); }, 4000);   // 실시간이 끊겨도 답을 받음
   if (!timer) sched();
 }
