@@ -42,6 +42,7 @@ h2 small{font-weight:500;color:var(--muted-fg);font-size:13px}
 .btn.warn{background:var(--warn-bg);border-color:var(--warn-border);color:#92400e}
 .btn.danger{color:var(--danger);border-color:#fecaca}
 .btn.sm{padding:4px 9px;font-size:13px}
+.sysnote{text-align:center;font-size:12px;color:var(--muted-fg);margin:8px 0}
 /* 회의실 부르기 버튼: 봇마다 AI 이름표 색(꺼짐=테두리·글자, 켜짐=바탕) */
 .btn.aichip{border-color:var(--ai);color:var(--ai);font-weight:600}
 .btn.aichip.primary,.btn.aichip.primary:hover{background:var(--ai);border-color:var(--ai);color:#fff}
@@ -639,6 +640,11 @@ const CREW_ST = {pending:'보낼 차례', sending:'보내는 중', sent:'전달�
 const crewName = c => `${c.bot}(${sById(c.animal_id)?.name || c.animal_id || ''})`;
 // 봇마다 어떤 AI인지 작은 이름표(로고 그림 대신 회사 색 글자)
 const CREW_AI = {클로드:['Claude','#d97757'], 코덱스:['Codex','#111'], 헤르메스:['Hermes','#6d4aff'], 뮤즈:['Meta','#0866ff'], 피클:['Pickle','#3f9b3a']};
+// 회의실 대화 정도: 「[대화 정도: 활발]」 글을 보내면 다리가 봇들에게 전하고, 방구·고딩 수신기가 그 단계로 바뀜
+const TALK = [['조용','부를 때만 답합니다'],['보통','할 말이 분명할 때만 끼어듭니다'],['활발','토론 주제면 반론·구체안을 들고 끼어듭니다'],['수다','서로 묻고 답하며 계속 이어 갑니다(사용량 많음)']];
+const TALK_RX = /^\[대화 정도: (조용|보통|활발|수다)\]$/;
+const ro = w => { const c = w.charCodeAt(w.length - 1) - 0xAC00, j = c % 28; return c < 0 || c > 11171 || j === 0 || j === 8 ? '로' : '으로'; };   // 「활발」로·「조용」으로
+const talkOf = text => (String(text || '').trim().match(TALK_RX) || [])[1];
 const aiTag = bot => { const a = CREW_AI[bot]; return a ? `<span style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;font-size:10.5px;font-weight:600;line-height:16px;vertical-align:1px;color:#fff;background:${a[1]}">${esc(a[0])}</span>` : ''; };
 // 다리와 같은 규칙: 글에 「@봇이름」이 있으면 그 봇, 없으면 클로드
 const aName = c => sById(c.animal_id)?.name || c.bot;   // 화면에선 동물 이름(방구), @클로드·@방구 둘 다 알아들음
@@ -661,11 +667,12 @@ async function openChat(sid, keep){
   if (room === 'crew'){   // 다리가 보내는 동안, 또는 보낸 뒤 5분 안에 봇 답이 아직 없으면 기다림 표시(4초마다 다시 읽음)
     const u = [...msgs].reverse().find(m => m.role === 'user');
     const sending = u && ['pending','sending'].includes(u.state);
-    chatThinking = !!u && (sending || u.state === 'sent' && Date.now() - new Date(u.at) < 300e3 && !msgs.some(m => m.role === 'staff' && m.id > u.id));
+    chatThinking = !!u && (sending || !talkOf(u.text) && u.state === 'sent' && Date.now() - new Date(u.at) < 300e3 && !msgs.some(m => m.role === 'staff' && m.id > u.id));
     think = sending ? '보내는 중…' : esc(called(u?.text || '').join('·')) + ' 답 기다리는 중…';
   }
   const bub = m => {
     const mine = m.role === 'user';
+    if (room === 'crew' && mine && talkOf(m.text)) return `<div class="sysnote">${esc(m.who || '')} · 대화 정도를 「${esc(talkOf(m.text))}」${ro(talkOf(m.text))} 바꿈 · ${when(m.at)}${CREW_ST[m.state] && m.state !== 'sent' ? ' · ' + CREW_ST[m.state] : ''}</div>`;
     const prop = !mine && m.proposal ? `<div class="prop"><b>${esc(m.proposal.title)}</b>${m.proposal.detail ? esc(m.proposal.detail) : ''}<div class="row" style="margin-top:6px">${m.task_id ? `<button class="btn sm" data-open="${esc(m.task_id)}">#${esc(m.task_id)}로 맡김 · 보기</button>` : `<button class="btn primary sm" data-prop="${esc(m.id)}">이대로 맡기기</button>`}</div></div>` : '';
     const c = m.bot && crew.find(x => x.bot === m.bot);
     const from = team && !mine ? `<b style="display:block;font-size:12px;margin-bottom:2px">${esc(c ? (sById(c.animal_id)?.name || c.bot) : m.who || '')}${c ? aiTag(c.bot) : ''}</b>` : '';
@@ -676,6 +683,7 @@ async function openChat(sid, keep){
     const b = `<div class="msg ${mine ? 'me' : ''}">${from}${rp}${linkify(m.text)}${prop}<span class="w">${mine ? esc(m.who || '') + ' · ' : ''}${when(m.at)}${st}</span></div>`;
     return mine ? b : `<div class="mrow">${face}${b}</div>`;
   };
+  const curTalk = talkOf([...msgs].reverse().find(m => m.role === 'user' && talkOf(m.text))?.text) || '활발';
   const empty = room === 'crew' ? '회의실이 새로 열렸습니다. 아래에서 직원을 골라 불러 보세요. 부르지 않으면 클로드가 답합니다.' : `${esc(s.name)}에게 하고 싶은 말을 적어 보세요. 일을 정하면 「이대로 맡기기」 버튼이 나옵니다.`;
   const inner = (msgs.map(bub).join('') || `<div class="empty">${empty}</div>`)
     + (chatThinking ? `<div class="msg think">${think}</div>` : '');
@@ -685,13 +693,15 @@ async function openChat(sid, keep){
   // 이미 열린 대화 창이면 말 목록만 바꾼다 — 입력 칸을 다시 그리면 치던 글(한글 조합)·커서가 튕김(11-23 쵸파파)
   if (wasOpen && box){
     if (chatHtml !== inner){ chatHtml = inner; box.innerHTML = inner; if (atEnd) box.scrollTop = box.scrollHeight; }
+    document.querySelectorAll('[data-talk]').forEach(b => b.classList.toggle('primary', b.dataset.talk === curTalk));
     return;
   }
   const other = room && (room === 'crew' ? 'team' : 'crew');
   const swap = other ? `<button class="btn sm" data-room="${other}">${other === 'team' ? '지난 단톡방' : '회의실'} 보기</button>` : '';
   // 회의실: 직원 칩을 누르면 글 앞에 「@봇이름」을 넣고 뺌(다리가 이 글자로 받을 봇을 정함)
   const chips = room === 'crew' && canWrite ? `<div class="row" style="margin:8px 0 0;gap:6px"><button class="btn sm" data-at="모두" title="중딩(헤르메스) 뺀 넷을 한꺼번에 부르기">👥@모두</button>${crew.map(c => `<button class="btn sm aichip" style="--ai:${CREW_AI[c.bot]?.[1] || 'var(--primary)'}" data-at="${esc(aName(c))}" title="${esc(crewName(c) + ' — ' + (CREW_AI[c.bot]?.[0] || '') + ' — ' + c.role)}">${ico(sById(c.animal_id))}@${esc(aName(c))}</button>`).join('')}</div>` : '';
-  const write = canWrite ? `${chips}<textarea id="cIn" placeholder="${room === 'crew' ? '위 버튼으로 여러 명을 함께 부를 수 있습니다. @모두는 중딩(헤르메스)을 뺀 넷, 중딩까지 누르면 다섯 모두 답합니다. 부르지 않으면 방구(클로드)가 답합니다.' : team ? '이름을 부르면 그 직원이, 「다들」이라고 하면 모두 답합니다. 부르지 않으면 쵸파가 답합니다.' : '예) 오늘 눈 온 거로 릴스 하나 만들자. 답을 기다리는 동안에도 더 적어 보내도 됩니다.'}" style="min-height:70px${chips ? ';margin-top:8px' : ''}"></textarea>
+  const talkBar = room === 'crew' && canWrite ? `<div class="row" style="margin:4px 0 0;gap:6px;align-items:center"><span class="hint" style="font-size:12px">대화 정도</span>${TALK.map(([k, d]) => `<button class="btn sm${k === curTalk ? ' primary' : ''}" data-talk="${k}" title="${esc(d)}">${k}</button>`).join('')}</div>` : '';
+  const write = canWrite ? `${talkBar}${chips}<textarea id="cIn" placeholder="${room === 'crew' ? '위 버튼으로 여러 명을 함께 부를 수 있습니다. @모두는 중딩(헤르메스)을 뺀 넷, 중딩까지 누르면 다섯 모두 답합니다. 부르지 않으면 방구(클로드)가 답합니다.' : team ? '이름을 부르면 그 직원이, 「다들」이라고 하면 모두 답합니다. 부르지 않으면 쵸파가 답합니다.' : '예) 오늘 눈 온 거로 릴스 하나 만들자. 답을 기다리는 동안에도 더 적어 보내도 됩니다.'}" style="min-height:70px${chips ? ';margin-top:8px' : ''}"></textarea>
     <div class="row"><button class="btn primary" id="cGo">보내기</button><span class="hint" style="font-size:12px">Ctrl+Enter로도 보냅니다</span><span style="flex:1"></span><button class="btn sm voiceBtn" data-voice="1"></button>${team ? swap : `<button class="btn sm" data-cfg="${esc(sid)}">지침 보기</button>`}</div>`
     : `<div class="row" style="margin-top:10px"><span class="sub" style="margin:0;flex:1">${room === 'team' ? '지난 단톡방은 읽기만 합니다. 새 대화는 회의실에서 해 주세요.' : '회의실은 지금 잠겨 있습니다. 읽기만 됩니다.'}</span>${swap}</div>`;
   openModal(`<h3><span>${team ? esc(s.emoji) : ico(s, 'big')} ${esc(s.name)} <small style="font-weight:500;color:var(--muted-fg);font-size:14px">${esc(s.role)}</small></span><button class="x" data-close>×</button></h3>
@@ -728,6 +738,14 @@ async function openChat(sid, keep){
     $('#cIn').value = ''; markAt(); $('#cBox').scrollTop = 1e9; openChat(sid, true);
   };
   $('#cGo').onclick = send;
+  document.querySelectorAll('[data-talk]').forEach(b => b.onclick = async () => {
+    if (b.classList.contains('primary')) return;
+    const all = document.querySelectorAll('[data-talk]'); all.forEach(x => x.disabled = true);
+    const {error} = await sb.from('office_chat').insert({room, staff_id: null, role:'user', who: me, text: `[대화 정도: ${b.dataset.talk}]`, state:'pending'});
+    all.forEach(x => x.disabled = false);
+    if (error){ toast('바꾸기 실패: ' + error.message); return; }
+    all.forEach(x => x.classList.toggle('primary', x === b)); toast(`대화 정도를 「${b.dataset.talk}」${ro(b.dataset.talk)} 바꿨습니다`); openChat(sid, true);
+  });
   document.querySelector('[data-voice]').onclick = toggleVoice;
   if ($('#cFeed')) $('#cFeed').onclick = () => feed(sid);
   $('#cIn').oninput = markAt;
