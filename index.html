@@ -156,6 +156,10 @@ body.roomPage .chat{flex:1;max-height:none;min-height:0}
 .crewp .role{color:var(--muted-fg);font-size:12px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .crewp .st{font-size:12px;color:var(--muted-fg);white-space:nowrap}
 .crewp .st.on{color:var(--accent-fg);font-weight:600}
+.crewp .sec{font-size:12px;color:var(--muted-fg);margin:6px 0 4px}
+.crewp .talks{display:flex;gap:6px;flex-wrap:wrap}
+.crewp .note{font-size:12px;color:var(--muted-fg);margin:6px 0 2px}
+@media (max-width:600px){.kbdhint{display:none}}
 .task .m .who{display:inline-flex;align-items:center;gap:4px}
 .task .m .ico{width:18px;height:18px}
 /* 게임: 인사고과·다마고치 */
@@ -711,6 +715,12 @@ function crewPanel(msgs){
     return `<div class="r">${ico(sById(c.animal_id))}<b>${esc(aName(c))}</b>${aiTag(c.bot)}<span class="role">${esc(c.role || '')}</span>${st}</div>`;
   }).join('');
 }
+// 회의실 설정 칸(12-17): 대화 정도·참가자(닉네임·맡은 일)·지난 단톡방. 봇 성격 고치기는 5단계에서 여기로
+function crewSettings(curTalk){
+  const talk = `<div class="sec">대화 정도 — ${esc(TALK.find(t => t[0] === curTalk)?.[1] || '')}</div><div class="talks">${TALK.map(([k, d]) => `<button class="btn sm${k === curTalk ? ' primary' : ''}" data-talk="${k}" title="${esc(d)}">${k}</button>`).join('')}</div>`;
+  const people = crew.map(c => `<div class="r">${ico(sById(c.animal_id))}<b>${esc(aName(c))}</b>${aiTag(c.bot)}<span class="role">@${esc(c.bot)} · ${esc(c.role || '')}</span></div>`).join('');
+  return `${talk}<div class="sec" style="margin-top:10px">참가자</div>${people}<div class="note">봇 성격·끼어들기 설정은 다음 단계에서 여기서 고칠 수 있게 합니다.</div><div class="row" style="margin:8px 0 2px"><button class="btn sm" data-room="team">지난 단톡방 보기</button></div>`;
+}
 async function openChat(sid, keep){
   const room = ROOMS[sid] ? sid : null, team = !!room;   // team: 여럿이 쓰는 방(단톡방·회의실)
   const s = room ? {...ROOMS[sid], name: sid === 'team' && defRoom() === 'crew' ? '지난 단톡방' : ROOMS[sid].name} : sById(sid); if (!s) return;
@@ -759,24 +769,29 @@ async function openChat(sid, keep){
   if (wasOpen && box){
     if (chatHtml !== inner){ chatHtml = inner; box.innerHTML = inner; if (atEnd) box.scrollTop = box.scrollHeight; }
     document.querySelectorAll('[data-talk]').forEach(b => b.classList.toggle('primary', b.dataset.talk === curTalk));
+    if ($('#crewCfg')) $('#crewCfg').textContent = '⚙ ' + curTalk;
     if ($('#crewPanel')) $('#crewPanel').innerHTML = crewPanel(msgs);
     return;
   }
   const other = room && (room === 'crew' ? 'team' : 'crew');
   const swap = other ? `<button class="btn sm" data-room="${other}">${other === 'team' ? '지난 단톡방' : '회의실'} 보기</button>` : '';
   // 회의실: 직원 칩 줄은 폰에서 칸을 많이 차지해 12-17 「@」 버튼 하나로 바꿈(누르면 @ 자동완성 목록이 뜸)
-  const talkBar = room === 'crew' && canWrite ? `<div class="row" style="margin:4px 0 0;gap:6px;align-items:center"><span class="hint" style="font-size:12px">대화 정도</span>${TALK.map(([k, d]) => `<button class="btn sm${k === curTalk ? ' primary' : ''}" data-talk="${k}" title="${esc(d)}">${k}</button>`).join('')}</div>` : '';
-  const write = canWrite ? `${talkBar}<div class="atwrap"${room === 'crew' ? ' style="margin-top:8px"' : ''}><div id="atPop" class="atpop hidden"></div><textarea id="cIn" placeholder="${room === 'crew' ? '@ 버튼을 누르거나 @를 쳐서 부를 직원을 고릅니다. @모두는 중딩(헤르메스)을 뺀 넷입니다. 부르지 않으면 방구(클로드)가 답합니다.' : team ? '이름을 부르면 그 직원이, 「다들」이라고 하면 모두 답합니다. 부르지 않으면 쵸파가 답합니다.' : '예) 오늘 눈 온 거로 릴스 하나 만들자. 답을 기다리는 동안에도 더 적어 보내도 됩니다.'}" style="min-height:70px"></textarea></div>
-    <div class="row"><button class="btn primary" id="cGo">보내기</button>${room === 'crew' ? '<button class="btn" id="cAt" title="부를 직원 고르기" style="min-width:44px;font-weight:700">@</button>' : ''}<span class="hint" style="font-size:12px">Ctrl+Enter로도 보냅니다</span><span style="flex:1"></span><button class="btn sm voiceBtn" data-voice="1"></button>${team ? swap : `<button class="btn sm" data-cfg="${esc(sid)}">지침 보기</button>`}</div>`
+  const write = canWrite ? `<div class="atwrap"${room === 'crew' ? ' style="margin-top:8px"' : ''}><div id="atPop" class="atpop hidden"></div><textarea id="cIn" placeholder="${room === 'crew' ? '@로 부를 직원을 고르세요(@모두 = 중딩 뺀 넷). 안 부르면 방구가 답합니다.' : team ? '이름을 부르면 그 직원이, 「다들」이라고 하면 모두 답합니다. 부르지 않으면 쵸파가 답합니다.' : '예) 오늘 눈 온 거로 릴스 하나 만들자. 답을 기다리는 동안에도 더 적어 보내도 됩니다.'}" style="min-height:70px"></textarea></div>
+    <div class="row"><button class="btn primary" id="cGo">보내기</button>${room === 'crew' ? '<button class="btn" id="cAt" title="부를 직원 고르기" style="min-width:44px;font-weight:700">@</button>' : ''}<span class="hint kbdhint" style="font-size:12px">Ctrl+Enter로도 보냅니다</span><span style="flex:1"></span>${room === 'crew' ? '' : '<button class="btn sm voiceBtn" data-voice="1"></button>'}${room === 'crew' ? '' : team ? swap : `<button class="btn sm" data-cfg="${esc(sid)}">지침 보기</button>`}</div>`
     : `<div class="row" style="margin-top:10px"><span class="sub" style="margin:0;flex:1">${room === 'team' ? '지난 단톡방은 읽기만 합니다. 새 대화는 회의실에서 해 주세요.' : '회의실은 지금 잠겨 있습니다. 읽기만 됩니다.'}</span>${swap}</div>`;
+  const cfg = room === 'crew' && canWrite ? `<button class="btn sm" id="crewCfg" title="회의실 설정">⚙ ${esc(curTalk)}</button>` : '';
   const who = room === 'crew' ? `<button class="btn sm stack" id="crewWho" title="참가자 보기">${crew.map(c => ico(sById(c.animal_id))).join('')}<span>${crew.length}</span></button>` : '';
-  openModal(`<h3><span>${team ? esc(s.emoji) : ico(s, 'big')} ${esc(s.name)} <small style="font-weight:500;color:var(--muted-fg);font-size:14px">${esc(s.role)}</small></span><span style="display:flex;gap:8px;align-items:center">${who}<button class="x" data-close>×</button></span></h3>
+  openModal(`<h3><span>${team ? esc(s.emoji) : ico(s, 'big')} ${esc(s.name)} <small style="font-weight:500;color:var(--muted-fg);font-size:14px">${esc(s.role)}</small></span><span style="display:flex;gap:8px;align-items:center">${cfg}${who}<button class="x" data-close>×</button></span></h3>
     ${who ? `<div class="crewp hidden" id="crewPanel">${crewPanel(msgs)}</div>` : ''}
+    ${cfg ? `<div class="crewp hidden" id="crewSet">${crewSettings(curTalk)}</div>` : ''}
     ${team ? '' : `<div class="treats"><button class="btn sm" id="cFeed">${SNACK[s.species || 'cat'][0]} 주기</button>${gaugeHtml(s).replace('class="gauges"', 'class="gauges" style="margin:0;flex:1;max-width:160px"')}</div>`}
     <div class="chat" id="cBox">${chatHtml = inner}</div>
     ${write}`);
   const nb = $('#cBox'); nb.scrollTop = nb.scrollHeight;
-  if ($('#crewWho')) $('#crewWho').onclick = () => $('#crewPanel').classList.toggle('hidden');
+  // 참가자·설정 칸은 하나만 열림
+  const panel = (open, shut) => { if (shut) shut.classList.add('hidden'); open.classList.toggle('hidden'); };
+  if ($('#crewWho')) $('#crewWho').onclick = () => panel($('#crewPanel'), $('#crewSet'));
+  if ($('#crewCfg')) $('#crewCfg').onclick = () => panel($('#crewSet'), $('#crewPanel'));
   if (!canWrite) return;
   setVoiceBtn();
   const send = async () => {
@@ -797,7 +812,7 @@ async function openChat(sid, keep){
     if (error){ toast('바꾸기 실패: ' + error.message); return; }
     all.forEach(x => x.classList.toggle('primary', x === b)); toast(`대화 정도를 「${b.dataset.talk}」${ro(b.dataset.talk)} 바꿨습니다`); openChat(sid, true);
   });
-  document.querySelector('[data-voice]').onclick = toggleVoice;
+  if (document.querySelector('[data-voice]')) document.querySelector('[data-voice]').onclick = toggleVoice;   // 회의실엔 목소리 버튼 없음(12-17, 다리 글엔 음성 없음)
   if ($('#cFeed')) $('#cFeed').onclick = () => feed(sid);
   // @ 자동완성(회의실): 「@」 뒤 글자로 직원을 걸러 보여 주고, 누르거나 Enter·Tab으로 넣음
   const pop = $('#atPop'); let atList = [], atSel = 0;
