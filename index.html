@@ -111,6 +111,13 @@ textarea{min-height:90px;resize:vertical}
 .steps span.on.review{background:var(--warn);}
 /* 대화 */
 .chat{display:flex;flex-direction:column;gap:8px;max-height:56vh;min-height:120px;overflow-y:auto;padding:4px 2px 8px}
+/* 회의실 전용 탭(주소 끝 #crew): 사무실 없이 회의실만 창 가득 */
+body.roomPage #app{display:none!important}
+body.roomPage .ov{background:var(--bg);padding:0;align-items:stretch;overflow:hidden}
+body.roomPage .modal{max-width:1100px;height:100vh;height:100dvh;border-radius:0;box-shadow:none;display:flex;flex-direction:column;padding:18px 24px}
+body.roomPage .modal h3 .x{display:none}
+body.roomPage .chat{flex:1;max-height:none;min-height:0}
+@media (max-width:600px){body.roomPage .modal{padding:12px}body.roomPage .modal h3 small{display:none}}
 .msg{max-width:86%;padding:8px 12px;border-radius:12px;white-space:pre-wrap;word-break:break-word;font-size:14px;background:var(--muted);align-self:flex-start}
 .msg.me{align-self:flex-end;background:var(--primary);color:#fff}
 .msg.think{color:var(--muted-fg);font-style:italic}
@@ -123,6 +130,34 @@ textarea{min-height:90px;resize:vertical}
 .ico.big{width:34px;height:34px;margin-right:4px}
 .mrow{display:flex;gap:6px;align-items:flex-start;align-self:flex-start;max-width:92%}
 .mrow .msg{max-width:none}
+/* 회의실 봇 글: 말풍선 없이 이름·시간 아래 본문, 굵게·목록·코드 정리(AIGIT 참고 12-17) */
+.mrow.flat{max-width:100%;gap:10px}
+.msg.flat{background:none;padding:2px 0;white-space:normal;font-size:14.5px;line-height:1.65}
+.msg.flat .nm{display:flex;align-items:center;font-size:13px;margin-bottom:2px}
+.msg.flat .nm .tm{font-weight:400;font-size:11.5px;color:var(--muted-fg);margin-left:8px}
+.msg.flat p{margin:0 0 6px}
+.msg.flat ul,.msg.flat ol{margin:2px 0 8px 22px}
+.msg.flat li{margin:2px 0}
+.msg.flat code{background:var(--muted);border-radius:4px;padding:1px 5px;font-size:13px}
+.msg.flat .rp{color:var(--muted-fg)}
+/* @ 자동완성 */
+.atwrap{position:relative}
+.atpop{position:absolute;left:0;bottom:calc(100% + 4px);z-index:3;background:#fff;border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 24px rgba(15,23,42,.12);padding:4px;min-width:240px}
+.atpop button{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;border-radius:8px;padding:6px 10px;font-size:14px;text-align:left}
+.atpop button.on{background:var(--muted)}
+.atpop .ico{width:22px;height:22px}
+.atpop .k{margin-left:auto;font-size:12px;color:var(--muted-fg)}
+/* 참가자 상태 */
+.stack{display:inline-flex;align-items:center;gap:6px}
+.stack .ico{width:22px;height:22px;margin-left:-7px;border:2px solid #fff}
+.stack .ico:first-child{margin-left:0}
+.crewp{border:1px solid var(--border);border-radius:12px;padding:6px 10px;margin:-4px 0 10px;font-size:13.5px}
+.crewp .r{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--muted)}
+.crewp .r:last-child{border-bottom:0}
+.crewp .ico{width:26px;height:26px}
+.crewp .role{color:var(--muted-fg);font-size:12px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crewp .st{font-size:12px;color:var(--muted-fg);white-space:nowrap}
+.crewp .st.on{color:var(--accent-fg);font-weight:600}
 .task .m .who{display:inline-flex;align-items:center;gap:4px}
 .task .m .ico{width:18px;height:18px}
 /* 게임: 인사고과·다마고치 */
@@ -305,8 +340,11 @@ function render(){
 }
 function openModal(html){ $('#modal').innerHTML = html; $('#ov').classList.remove('hidden'); }
 function closeModal(){ $('#ov').classList.add('hidden'); openTask = null; chatSid = null; showSeq++; chatSeq++; }
-$('#ov').addEventListener('click', e => { if (e.target.id === 'ov') closeModal(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+// 회의실 전용 탭에서는 회의실 창을 닫지 않는다(닫으면 빈 화면)
+const roomPage = location.hash === '#crew';
+if (roomPage){ document.body.classList.add('roomPage'); document.title = '솔숲 회의실'; }
+$('#ov').addEventListener('click', e => { if (e.target.id === 'ov' && !roomPage) closeModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !roomPage) closeModal(); });
 
 // 캐릭터 얼굴 아이콘(avatars/icons/, 원본 그림에서 머리만 잘라 96px). 없으면 이모지
 const ico = (s, cls = '') => { const f = (s?.avatar || '').match(/avatars\/([^/?]+)/); return f ? `<img class="ico ${cls}" src="avatars/icons/${esc(f[1])}?v=1" alt="${esc(s.name)}">` : esc(s?.emoji || ''); };
@@ -649,6 +687,32 @@ const aiTag = bot => { const a = CREW_AI[bot]; return a ? `<span style="display:
 // 다리와 같은 규칙: 글에 「@봇이름」이 있으면 그 봇, 없으면 클로드
 const aName = c => sById(c.animal_id)?.name || c.bot;   // 화면에선 동물 이름(방구), @클로드·@방구 둘 다 알아들음
 const called = text => { const t = text.replace(/@쵸파(파|맘)/g, ''), all = t.includes('@모두'); const n = crew.filter(c => t.includes('@' + c.bot) || t.includes('@' + aName(c)) || (all && c.bot !== '헤르메스')).map(aName); return n.length ? n : crew.filter(c => c.bot === '클로드').map(aName); };
+// 봇 글의 **굵게**·`코드`·목록(- · 1.)·제목(#)을 정리해 보여 줌. 글자는 linkify 에서 먼저 esc
+const md = text => {
+  const inl = t => linkify(t).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/`([^`\n]+)`/g, '<code>$1</code>');
+  const out = []; let list = null;
+  for (const line of String(text ?? '').split('\n')){
+    const m = line.match(/^\s*(?:[-*•]|(\d+)[.)])\s+(.*)$/);
+    if (m){ const tag = m[1] ? 'ol' : 'ul'; if (list !== tag){ if (list) out.push(`</${list}>`); out.push(`<${tag}>`); list = tag; } out.push(`<li${m[1] ? ` value="${+m[1]}"` : ''}>${inl(m[2])}</li>`); continue; }
+    if (list){ out.push(`</${list}>`); list = null; }
+    const h = line.match(/^#{1,4}\s+(.*)$/);
+    if (line.trim()) out.push(`<p>${h ? `<b>${inl(h[1])}</b>` : inl(line)}</p>`);
+  }
+  if (list) out.push(`</${list}>`);
+  return out.join('');
+};
+// 참가자 상태: 마지막 사람 글에서 불린 봇이 아직 답을 안 했으면(5분 안) 「답 기다리는 중」, 아니면 마지막으로 말한 때
+function crewPanel(msgs){
+  const u = [...msgs].reverse().find(m => m.role === 'user' && !talkOf(m.text));
+  const fresh = u && ['pending','sending','sent'].includes(u.state) && Date.now() - new Date(u.at) < 300e3;
+  const want = fresh ? called(u.text) : [];
+  return crew.map(c => {
+    const said = [...msgs].reverse().find(m => m.role === 'staff' && m.bot === c.bot);
+    const wait = want.includes(aName(c)) && !(said && said.id > u.id);
+    const st = wait ? '<span class="st on">답 기다리는 중</span>' : `<span class="st">대기${said ? ' · ' + ago(said.at) + ' 말함' : ''}</span>`;
+    return `<div class="r">${ico(sById(c.animal_id))}<b>${esc(aName(c))}</b>${aiTag(c.bot)}<span class="role">${esc(c.role || '')}</span>${st}</div>`;
+  }).join('');
+}
 async function openChat(sid, keep){
   const room = ROOMS[sid] ? sid : null, team = !!room;   // team: 여럿이 쓰는 방(단톡방·회의실)
   const s = room ? {...ROOMS[sid], name: sid === 'team' && defRoom() === 'crew' ? '지난 단톡방' : ROOMS[sid].name} : sById(sid); if (!s) return;
@@ -675,13 +739,16 @@ async function openChat(sid, keep){
     if (room === 'crew' && mine && talkOf(m.text)) return `<div class="sysnote">${esc(m.who || '')} · 대화 정도를 「${esc(talkOf(m.text))}」${ro(talkOf(m.text))} 바꿈 · ${when(m.at)}${CREW_ST[m.state] && m.state !== 'sent' ? ' · ' + CREW_ST[m.state] : ''}</div>`;
     const prop = !mine && m.proposal ? `<div class="prop"><b>${esc(m.proposal.title)}</b>${m.proposal.detail ? esc(m.proposal.detail) : ''}<div class="row" style="margin-top:6px">${m.task_id ? `<button class="btn sm" data-open="${esc(m.task_id)}">#${esc(m.task_id)}로 맡김 · 보기</button>` : `<button class="btn primary sm" data-prop="${esc(m.id)}">이대로 맡기기</button>`}</div></div>` : '';
     const c = m.bot && crew.find(x => x.bot === m.bot);
-    const from = team && !mine ? `<b style="display:block;font-size:12px;margin-bottom:2px">${esc(c ? (sById(c.animal_id)?.name || c.bot) : m.who || '')}${c ? aiTag(c.bot) : ''}</b>` : '';
+    const flat = room === 'crew' && !mine;   // 회의실 봇 글은 말풍선 없이
+    const from = flat ? `<b class="nm">${esc(c ? aName(c) : m.who || '')}${c ? aiTag(c.bot) : ''}<span class="tm">${when(m.at)}</span></b>`
+      : team && !mine ? `<b style="display:block;font-size:12px;margin-bottom:2px">${esc(c ? (sById(c.animal_id)?.name || c.bot) : m.who || '')}${c ? aiTag(c.bot) : ''}</b>` : '';
     const face = mine ? '' : ico(sById(m.staff_id) || s);
     const o = m.reply_to && msgs.find(x => x.id === m.reply_to);
-    const rp = m.reply_to ? `<span class="rp">↪ ${o ? esc(`${o.who || ''}: ${o.text}`.replace(/\s+/g, ' ').slice(0, 40)) : '#' + esc(m.reply_to) + ' 글'}에 답</span>` : '';
+    const rp = m.reply_to ? `<span class="rp">↪ ${o ? esc(`${o.who || ''}: ${o.text}`.replace(/\*\*|`|^#+ /gm, '').replace(/\s+/g, ' ').slice(0, 40)) : '#' + esc(m.reply_to) + ' 글'}에 답</span>` : '';
     const st = room === 'crew' && mine ? (CREW_ST[m.state] ? ' · ' + CREW_ST[m.state] : '') : m.state === 'error' ? ' · 답 못 받음' : '';
-    const b = `<div class="msg ${mine ? 'me' : ''}">${from}${rp}${linkify(m.text)}${prop}<span class="w">${mine ? esc(m.who || '') + ' · ' : ''}${when(m.at)}${st}</span></div>`;
-    return mine ? b : `<div class="mrow">${face}${b}</div>`;
+    const b = flat ? `<div class="msg flat">${from}${rp}${md(m.text)}</div>`
+      : `<div class="msg ${mine ? 'me' : ''}">${from}${rp}${linkify(m.text)}${prop}<span class="w">${mine ? esc(m.who || '') + ' · ' : ''}${when(m.at)}${st}</span></div>`;
+    return mine ? b : `<div class="mrow${flat ? ' flat' : ''}">${face}${b}</div>`;
   };
   const curTalk = talkOf([...msgs].reverse().find(m => m.role === 'user' && talkOf(m.text))?.text) || '활발';
   const empty = room === 'crew' ? '회의실이 새로 열렸습니다. 아래에서 직원을 골라 불러 보세요. 부르지 않으면 클로드가 답합니다.' : `${esc(s.name)}에게 하고 싶은 말을 적어 보세요. 일을 정하면 「이대로 맡기기」 버튼이 나옵니다.`;
@@ -694,6 +761,7 @@ async function openChat(sid, keep){
   if (wasOpen && box){
     if (chatHtml !== inner){ chatHtml = inner; box.innerHTML = inner; if (atEnd) box.scrollTop = box.scrollHeight; }
     document.querySelectorAll('[data-talk]').forEach(b => b.classList.toggle('primary', b.dataset.talk === curTalk));
+    if ($('#crewPanel')) $('#crewPanel').innerHTML = crewPanel(msgs);
     return;
   }
   const other = room && (room === 'crew' ? 'team' : 'crew');
@@ -701,14 +769,17 @@ async function openChat(sid, keep){
   // 회의실: 직원 칩을 누르면 글 앞에 「@봇이름」을 넣고 뺌(다리가 이 글자로 받을 봇을 정함)
   const chips = room === 'crew' && canWrite ? `<div class="row" style="margin:8px 0 0;gap:6px"><button class="btn sm" data-at="모두" title="중딩(헤르메스) 뺀 넷을 한꺼번에 부르기">👥@모두</button>${crew.map(c => `<button class="btn sm aichip" style="--ai:${CREW_AI[c.bot]?.[1] || 'var(--primary)'}" data-at="${esc(aName(c))}" title="${esc(crewName(c) + ' — ' + (CREW_AI[c.bot]?.[0] || '') + ' — ' + c.role)}">${ico(sById(c.animal_id))}@${esc(aName(c))}</button>`).join('')}</div>` : '';
   const talkBar = room === 'crew' && canWrite ? `<div class="row" style="margin:4px 0 0;gap:6px;align-items:center"><span class="hint" style="font-size:12px">대화 정도</span>${TALK.map(([k, d]) => `<button class="btn sm${k === curTalk ? ' primary' : ''}" data-talk="${k}" title="${esc(d)}">${k}</button>`).join('')}</div>` : '';
-  const write = canWrite ? `${talkBar}${chips}<textarea id="cIn" placeholder="${room === 'crew' ? '위 버튼으로 여러 명을 함께 부를 수 있습니다. @모두는 중딩(헤르메스)을 뺀 넷, 중딩까지 누르면 다섯 모두 답합니다. 부르지 않으면 방구(클로드)가 답합니다.' : team ? '이름을 부르면 그 직원이, 「다들」이라고 하면 모두 답합니다. 부르지 않으면 쵸파가 답합니다.' : '예) 오늘 눈 온 거로 릴스 하나 만들자. 답을 기다리는 동안에도 더 적어 보내도 됩니다.'}" style="min-height:70px${chips ? ';margin-top:8px' : ''}"></textarea>
+  const write = canWrite ? `${talkBar}${chips}<div class="atwrap"${chips ? ' style="margin-top:8px"' : ''}><div id="atPop" class="atpop hidden"></div><textarea id="cIn" placeholder="${room === 'crew' ? '위 버튼으로 여러 명을 함께 부를 수 있습니다. @모두는 중딩(헤르메스)을 뺀 넷, 중딩까지 누르면 다섯 모두 답합니다. 부르지 않으면 방구(클로드)가 답합니다.' : team ? '이름을 부르면 그 직원이, 「다들」이라고 하면 모두 답합니다. 부르지 않으면 쵸파가 답합니다.' : '예) 오늘 눈 온 거로 릴스 하나 만들자. 답을 기다리는 동안에도 더 적어 보내도 됩니다.'}" style="min-height:70px"></textarea></div>
     <div class="row"><button class="btn primary" id="cGo">보내기</button><span class="hint" style="font-size:12px">Ctrl+Enter로도 보냅니다</span><span style="flex:1"></span><button class="btn sm voiceBtn" data-voice="1"></button>${team ? swap : `<button class="btn sm" data-cfg="${esc(sid)}">지침 보기</button>`}</div>`
     : `<div class="row" style="margin-top:10px"><span class="sub" style="margin:0;flex:1">${room === 'team' ? '지난 단톡방은 읽기만 합니다. 새 대화는 회의실에서 해 주세요.' : '회의실은 지금 잠겨 있습니다. 읽기만 됩니다.'}</span>${swap}</div>`;
-  openModal(`<h3><span>${team ? esc(s.emoji) : ico(s, 'big')} ${esc(s.name)} <small style="font-weight:500;color:var(--muted-fg);font-size:14px">${esc(s.role)}</small></span><button class="x" data-close>×</button></h3>
+  const who = room === 'crew' ? `<button class="btn sm stack" id="crewWho" title="참가자 보기">${crew.map(c => ico(sById(c.animal_id))).join('')}<span>${crew.length}</span></button>` : '';
+  openModal(`<h3><span>${team ? esc(s.emoji) : ico(s, 'big')} ${esc(s.name)} <small style="font-weight:500;color:var(--muted-fg);font-size:14px">${esc(s.role)}</small></span><span style="display:flex;gap:8px;align-items:center">${who}<button class="x" data-close>×</button></span></h3>
+    ${who ? `<div class="crewp hidden" id="crewPanel">${crewPanel(msgs)}</div>` : ''}
     ${team ? '' : `<div class="treats"><button class="btn sm" id="cFeed">${SNACK[s.species || 'cat'][0]} 주기</button>${gaugeHtml(s).replace('class="gauges"', 'class="gauges" style="margin:0;flex:1;max-width:160px"')}</div>`}
     <div class="chat" id="cBox">${chatHtml = inner}</div>
     ${write}`);
   const nb = $('#cBox'); nb.scrollTop = nb.scrollHeight;
+  if ($('#crewWho')) $('#crewWho').onclick = () => $('#crewPanel').classList.toggle('hidden');
   if (!canWrite) return;
   setVoiceBtn();
   // 「@모두」 = 헤르메스 뺀 넷의 버튼을 한꺼번에 켜고 끔. 헤르메스까지 누르면 다섯 다 답함
@@ -748,8 +819,33 @@ async function openChat(sid, keep){
   });
   document.querySelector('[data-voice]').onclick = toggleVoice;
   if ($('#cFeed')) $('#cFeed').onclick = () => feed(sid);
-  $('#cIn').oninput = markAt;
-  $('#cIn').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)){ e.preventDefault(); send(); } };
+  // @ 자동완성(회의실): 「@」 뒤 글자로 직원을 걸러 보여 주고, 누르거나 Enter·Tab으로 넣음
+  const pop = $('#atPop'); let atList = [], atSel = 0;
+  const atItems = room === 'crew' ? [{n:'모두', face:'👥', tag:'', k:'중딩 뺀 넷'}, ...crew.map(c => ({n: aName(c), bot: c.bot, face: ico(sById(c.animal_id)), tag: aiTag(c.bot), k: '@' + c.bot}))] : [];
+  const atWord = () => { const ta = $('#cIn'); const m = ta.value.slice(0, ta.selectionStart).match(/(^|\s)@([^\s@]*)$/); return m ? m[2] : null; };
+  const hideAt = () => { atList = []; pop.classList.add('hidden'); };
+  const showAt = () => {
+    const w = atWord(); if (w === null || !atItems.length){ hideAt(); return; }
+    atList = atItems.filter(i => i.n.startsWith(w) || (i.bot || '').startsWith(w)); if (!atList.length){ hideAt(); return; }
+    atSel = Math.min(atSel, atList.length - 1);
+    pop.innerHTML = atList.map((i, x) => `<button type="button" data-pick="${x}" class="${x === atSel ? 'on' : ''}">${i.face}<b>${esc(i.n)}</b>${i.tag}<span class="k">${esc(i.k)}</span></button>`).join('');
+    pop.classList.remove('hidden');
+    pop.querySelectorAll('[data-pick]').forEach(b => { b.onmousedown = e => e.preventDefault(); b.onclick = () => pickAt(+b.dataset.pick); });
+  };
+  const pickAt = x => {
+    const ta = $('#cIn'), p = ta.selectionStart, head = ta.value.slice(0, p).replace(/@([^\s@]*)$/, '@' + atList[x].n + ' ');
+    ta.value = head + ta.value.slice(p); ta.selectionStart = ta.selectionEnd = head.length; hideAt(); markAt(); ta.focus();
+  };
+  $('#cIn').oninput = () => { markAt(); atSel = 0; showAt(); };
+  $('#cIn').onblur = () => setTimeout(hideAt, 150);
+  $('#cIn').onkeydown = e => {
+    if (atList.length && !e.isComposing){
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); atSel = (atSel + (e.key === 'ArrowDown' ? 1 : atList.length - 1)) % atList.length; showAt(); return; }
+      if ((e.key === 'Enter' && !e.ctrlKey && !e.metaKey) || e.key === 'Tab'){ e.preventDefault(); pickAt(atSel); return; }
+      if (e.key === 'Escape'){ e.stopPropagation(); hideAt(); return; }
+    }
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)){ e.preventDefault(); send(); }
+  };
 }
 async function takeProposal(cid, btn){
   btn.disabled = true;
@@ -791,7 +887,7 @@ document.addEventListener('click', e => {
 });
 $('#newTask').onclick = newTask;
 $('#staffCfg').onclick = staffList;
-$('#teamBtn').onclick = () => openChat(defRoom());
+$('#teamBtn').onclick = () => window.open(location.pathname + '#crew', 'solsoop-crew');   // 회의실은 따로 탭(이미 열려 있으면 그 탭)
 $('#gameBtn').onclick = openGame;
 $('#gameBack').onclick = closeGame;
 $('#voiceBtn').onclick = toggleVoice;
@@ -814,6 +910,7 @@ async function start(){
   me = PEOPLE[data.session.user.email] || data.session.user.email;
   $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
   await load();
+  if (roomPage) openChat(defRoom());
   let deb = null; const again = () => { clearTimeout(deb); deb = setTimeout(load, 400); };
   if (!chan) chan = sb.channel('office').on('postgres_changes', {event:'*', schema:'public', table:'office_tasks'}, again)
     .on('postgres_changes', {event:'*', schema:'public', table:'office_staff'}, again)
