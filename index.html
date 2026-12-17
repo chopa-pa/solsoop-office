@@ -715,11 +715,14 @@ function crewPanel(msgs){
     return `<div class="r">${ico(sById(c.animal_id))}<b>${esc(aName(c))}</b>${aiTag(c.bot)}<span class="role">${esc(c.role || '')}</span>${st}</div>`;
   }).join('');
 }
+// AI 한자리 버전(회의실 화면 + 맥 수신기 공통, agentpeerchat/VERSION 과 같은 값으로 함께 올림)
+// 규칙: 첫째=호환 깨짐·데이터 구조, 둘째=새 기능·화면(셋째 0), 셋째=버그·문구·작은 UI. 공개하는 날 1.0.0
+const AIH_VERSION = '0.3.0';
 // 회의실 설정 칸(12-17): 대화 정도·참가자(닉네임·맡은 일)·지난 단톡방. 봇 성격 고치기는 5단계에서 여기로
 function crewSettings(curTalk){
   const talk = `<div class="sec">대화 정도 — ${esc(TALK.find(t => t[0] === curTalk)?.[1] || '')}</div><div class="talks">${TALK.map(([k, d]) => `<button class="btn sm${k === curTalk ? ' primary' : ''}" data-talk="${k}" title="${esc(d)}">${k}</button>`).join('')}</div>`;
   const people = crew.map(c => `<div class="r">${ico(sById(c.animal_id))}<b>${esc(aName(c))}</b>${aiTag(c.bot)}<span class="role">@${esc(c.bot)} · ${esc(c.role || '')}</span></div>`).join('');
-  return `${talk}<div class="sec" style="margin-top:10px">참가자</div>${people}<div class="note">봇 성격·끼어들기 설정은 다음 단계에서 여기서 고칠 수 있게 합니다.</div><div class="row" style="margin:8px 0 2px"><button class="btn sm" data-room="team">지난 단톡방 보기</button></div>`;
+  return `${talk}<div class="sec" style="margin-top:10px">참가자</div>${people}<div class="note">봇 성격·끼어들기 설정은 다음 단계에서 여기서 고칠 수 있게 합니다.</div><div class="row" style="margin:8px 0 2px;align-items:center"><button class="btn sm" data-room="team">지난 단톡방 보기</button><span style="flex:1"></span><span class="hint" style="font-size:11.5px">AI 한자리 v${AIH_VERSION}</span></div>`;
 }
 async function openChat(sid, keep){
   const room = ROOMS[sid] ? sid : null, team = !!room;   // team: 여럿이 쓰는 방(단톡방·회의실)
