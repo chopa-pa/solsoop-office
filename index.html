@@ -635,7 +635,7 @@ const defRoom = () => game.default_room?.room === 'team' ? 'team' : 'crew';
 const CREW_ST = {pending:'보낼 차례', sending:'보내는 중', sent:'전달됨', error:'전달 못 함', held:'보류'};
 const crewName = c => `${c.bot}(${sById(c.animal_id)?.name || c.animal_id || ''})`;
 // 다리와 같은 규칙: 글에 「@봇이름」이 있으면 그 봇, 없으면 클로드
-const called = text => { const n = crew.filter(c => text.includes('@' + c.bot)).map(c => c.bot); return n.length ? n : ['클로드']; };
+const called = text => { const all = text.includes('@모두'); const n = crew.filter(c => text.includes('@' + c.bot) || (all && c.bot !== '헤르메스')).map(c => c.bot); return n.length ? n : ['클로드']; };
 async function openChat(sid, keep){
   const room = ROOMS[sid] ? sid : null, team = !!room;   // team: 여럿이 쓰는 방(단톡방·회의실)
   const s = room ? {...ROOMS[sid], name: sid === 'team' && defRoom() === 'crew' ? '지난 단톡방' : ROOMS[sid].name} : sById(sid); if (!s) return;
@@ -683,8 +683,8 @@ async function openChat(sid, keep){
   const other = room && (room === 'crew' ? 'team' : 'crew');
   const swap = other ? `<button class="btn sm" data-room="${other}">${other === 'team' ? '지난 단톡방' : '회의실'} 보기</button>` : '';
   // 회의실: 직원 칩을 누르면 글 앞에 「@봇이름」을 넣고 뺌(다리가 이 글자로 받을 봇을 정함)
-  const chips = room === 'crew' && canWrite ? `<div class="row" style="margin:8px 0 0;gap:6px">${crew.map(c => `<button class="btn sm" data-at="${esc(c.bot)}" title="${esc(crewName(c) + ' — ' + c.role)}">${ico(sById(c.animal_id))}@${esc(c.bot)}</button>`).join('')}</div>` : '';
-  const write = canWrite ? `${chips}<textarea id="cIn" placeholder="${room === 'crew' ? '직원을 고르거나 @이름을 적으면 그 직원이 답합니다. 부르지 않으면 클로드가 답합니다.' : team ? '이름을 부르면 그 직원이, 「다들」이라고 하면 모두 답합니다. 부르지 않으면 쵸파가 답합니다.' : '예) 오늘 눈 온 거로 릴스 하나 만들자. 답을 기다리는 동안에도 더 적어 보내도 됩니다.'}" style="min-height:70px${chips ? ';margin-top:8px' : ''}"></textarea>
+  const chips = room === 'crew' && canWrite ? `<div class="row" style="margin:8px 0 0;gap:6px"><button class="btn sm" data-at="모두" title="헤르메스 빼고 모두 부르기(헤르메스는 이름으로)">👥@모두</button>${crew.map(c => `<button class="btn sm" data-at="${esc(c.bot)}" title="${esc(crewName(c) + ' — ' + c.role)}">${ico(sById(c.animal_id))}@${esc(c.bot)}</button>`).join('')}</div>` : '';
+  const write = canWrite ? `${chips}<textarea id="cIn" placeholder="${room === 'crew' ? '위 버튼으로 여러 명을 함께 부를 수 있습니다. @모두는 헤르메스를 뺀 전원입니다. 부르지 않으면 클로드가 답합니다.' : team ? '이름을 부르면 그 직원이, 「다들」이라고 하면 모두 답합니다. 부르지 않으면 쵸파가 답합니다.' : '예) 오늘 눈 온 거로 릴스 하나 만들자. 답을 기다리는 동안에도 더 적어 보내도 됩니다.'}" style="min-height:70px${chips ? ';margin-top:8px' : ''}"></textarea>
     <div class="row"><button class="btn primary" id="cGo">보내기</button><span class="hint" style="font-size:12px">Ctrl+Enter로도 보냅니다</span><span style="flex:1"></span><button class="btn sm voiceBtn" data-voice="1"></button>${team ? swap : `<button class="btn sm" data-cfg="${esc(sid)}">지침 보기</button>`}</div>`
     : `<div class="row" style="margin-top:10px"><span class="sub" style="margin:0;flex:1">${room === 'team' ? '지난 단톡방은 읽기만 합니다. 새 대화는 회의실에서 해 주세요.' : '회의실은 지금 잠겨 있습니다. 읽기만 됩니다.'}</span>${swap}</div>`;
   openModal(`<h3><span>${team ? esc(s.emoji) : ico(s, 'big')} ${esc(s.name)} <small style="font-weight:500;color:var(--muted-fg);font-size:14px">${esc(s.role)}</small></span><button class="x" data-close>×</button></h3>
