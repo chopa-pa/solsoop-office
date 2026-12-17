@@ -42,6 +42,9 @@ h2 small{font-weight:500;color:var(--muted-fg);font-size:13px}
 .btn.warn{background:var(--warn-bg);border-color:var(--warn-border);color:#92400e}
 .btn.danger{color:var(--danger);border-color:#fecaca}
 .btn.sm{padding:4px 9px;font-size:13px}
+/* 회의실 부르기 버튼: 봇마다 AI 이름표 색(꺼짐=테두리·글자, 켜짐=바탕) */
+.btn.aichip{border-color:var(--ai);color:var(--ai);font-weight:600}
+.btn.aichip.primary,.btn.aichip.primary:hover{background:var(--ai);border-color:var(--ai);color:#fff}
 /* 작업 보드 */
 .col{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:12px;box-shadow:var(--shadow)}
 .col-h{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--border);font-weight:600;font-size:14px}
@@ -634,8 +637,12 @@ const ROOMS = {team: TEAM, crew: CREW};
 const defRoom = () => game.default_room?.room === 'team' ? 'team' : 'crew';
 const CREW_ST = {pending:'보낼 차례', sending:'보내는 중', sent:'전달됨', error:'전달 못 함', held:'보류'};
 const crewName = c => `${c.bot}(${sById(c.animal_id)?.name || c.animal_id || ''})`;
+// 봇마다 어떤 AI인지 작은 이름표(로고 그림 대신 회사 색 글자)
+const CREW_AI = {클로드:['Claude','#d97757'], 코덱스:['Codex','#111'], 헤르메스:['Hermes','#6d4aff'], 뮤즈:['Meta','#0866ff'], 피클:['Pickle','#3f9b3a']};
+const aiTag = bot => { const a = CREW_AI[bot]; return a ? `<span style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;font-size:10.5px;font-weight:600;line-height:16px;vertical-align:1px;color:#fff;background:${a[1]}">${esc(a[0])}</span>` : ''; };
 // 다리와 같은 규칙: 글에 「@봇이름」이 있으면 그 봇, 없으면 클로드
-const called = text => { const all = text.includes('@모두'); const n = crew.filter(c => text.includes('@' + c.bot) || (all && c.bot !== '헤르메스')).map(c => c.bot); return n.length ? n : ['클로드']; };
+const aName = c => sById(c.animal_id)?.name || c.bot;   // 화면에선 동물 이름(방구), @클로드·@방구 둘 다 알아들음
+const called = text => { const t = text.replace(/@쵸파(파|맘)/g, ''), all = t.includes('@모두'); const n = crew.filter(c => t.includes('@' + c.bot) || t.includes('@' + aName(c)) || (all && c.bot !== '헤르메스')).map(aName); return n.length ? n : crew.filter(c => c.bot === '클로드').map(aName); };
 async function openChat(sid, keep){
   const room = ROOMS[sid] ? sid : null, team = !!room;   // team: 여럿이 쓰는 방(단톡방·회의실)
   const s = room ? {...ROOMS[sid], name: sid === 'team' && defRoom() === 'crew' ? '지난 단톡방' : ROOMS[sid].name} : sById(sid); if (!s) return;
@@ -661,7 +668,7 @@ async function openChat(sid, keep){
     const mine = m.role === 'user';
     const prop = !mine && m.proposal ? `<div class="prop"><b>${esc(m.proposal.title)}</b>${m.proposal.detail ? esc(m.proposal.detail) : ''}<div class="row" style="margin-top:6px">${m.task_id ? `<button class="btn sm" data-open="${esc(m.task_id)}">#${esc(m.task_id)}로 맡김 · 보기</button>` : `<button class="btn primary sm" data-prop="${esc(m.id)}">이대로 맡기기</button>`}</div></div>` : '';
     const c = m.bot && crew.find(x => x.bot === m.bot);
-    const from = team && !mine ? `<b style="display:block;font-size:12px;margin-bottom:2px">${esc(c ? crewName(c) : m.who || '')}</b>` : '';
+    const from = team && !mine ? `<b style="display:block;font-size:12px;margin-bottom:2px">${esc(c ? (sById(c.animal_id)?.name || c.bot) : m.who || '')}${c ? aiTag(c.bot) : ''}</b>` : '';
     const face = mine ? '' : ico(sById(m.staff_id) || s);
     const o = m.reply_to && msgs.find(x => x.id === m.reply_to);
     const rp = m.reply_to ? `<span class="rp">↪ ${o ? esc(`${o.who || ''}: ${o.text}`.replace(/\s+/g, ' ').slice(0, 40)) : '#' + esc(m.reply_to) + ' 글'}에 답</span>` : '';
@@ -683,8 +690,8 @@ async function openChat(sid, keep){
   const other = room && (room === 'crew' ? 'team' : 'crew');
   const swap = other ? `<button class="btn sm" data-room="${other}">${other === 'team' ? '지난 단톡방' : '회의실'} 보기</button>` : '';
   // 회의실: 직원 칩을 누르면 글 앞에 「@봇이름」을 넣고 뺌(다리가 이 글자로 받을 봇을 정함)
-  const chips = room === 'crew' && canWrite ? `<div class="row" style="margin:8px 0 0;gap:6px"><button class="btn sm" data-at="모두" title="헤르메스 빼고 모두 부르기(헤르메스는 이름으로)">👥@모두</button>${crew.map(c => `<button class="btn sm" data-at="${esc(c.bot)}" title="${esc(crewName(c) + ' — ' + c.role)}">${ico(sById(c.animal_id))}@${esc(c.bot)}</button>`).join('')}</div>` : '';
-  const write = canWrite ? `${chips}<textarea id="cIn" placeholder="${room === 'crew' ? '위 버튼으로 여러 명을 함께 부를 수 있습니다. @모두는 헤르메스를 뺀 전원입니다. 부르지 않으면 클로드가 답합니다.' : team ? '이름을 부르면 그 직원이, 「다들」이라고 하면 모두 답합니다. 부르지 않으면 쵸파가 답합니다.' : '예) 오늘 눈 온 거로 릴스 하나 만들자. 답을 기다리는 동안에도 더 적어 보내도 됩니다.'}" style="min-height:70px${chips ? ';margin-top:8px' : ''}"></textarea>
+  const chips = room === 'crew' && canWrite ? `<div class="row" style="margin:8px 0 0;gap:6px"><button class="btn sm" data-at="모두" title="중딩(헤르메스) 뺀 넷을 한꺼번에 부르기">👥@모두</button>${crew.map(c => `<button class="btn sm aichip" style="--ai:${CREW_AI[c.bot]?.[1] || 'var(--primary)'}" data-at="${esc(aName(c))}" title="${esc(crewName(c) + ' — ' + (CREW_AI[c.bot]?.[0] || '') + ' — ' + c.role)}">${ico(sById(c.animal_id))}@${esc(aName(c))}</button>`).join('')}</div>` : '';
+  const write = canWrite ? `${chips}<textarea id="cIn" placeholder="${room === 'crew' ? '위 버튼으로 여러 명을 함께 부를 수 있습니다. @모두는 중딩(헤르메스)을 뺀 넷, 중딩까지 누르면 다섯 모두 답합니다. 부르지 않으면 방구(클로드)가 답합니다.' : team ? '이름을 부르면 그 직원이, 「다들」이라고 하면 모두 답합니다. 부르지 않으면 쵸파가 답합니다.' : '예) 오늘 눈 온 거로 릴스 하나 만들자. 답을 기다리는 동안에도 더 적어 보내도 됩니다.'}" style="min-height:70px${chips ? ';margin-top:8px' : ''}"></textarea>
     <div class="row"><button class="btn primary" id="cGo">보내기</button><span class="hint" style="font-size:12px">Ctrl+Enter로도 보냅니다</span><span style="flex:1"></span><button class="btn sm voiceBtn" data-voice="1"></button>${team ? swap : `<button class="btn sm" data-cfg="${esc(sid)}">지침 보기</button>`}</div>`
     : `<div class="row" style="margin-top:10px"><span class="sub" style="margin:0;flex:1">${room === 'team' ? '지난 단톡방은 읽기만 합니다. 새 대화는 회의실에서 해 주세요.' : '회의실은 지금 잠겨 있습니다. 읽기만 됩니다.'}</span>${swap}</div>`;
   openModal(`<h3><span>${team ? esc(s.emoji) : ico(s, 'big')} ${esc(s.name)} <small style="font-weight:500;color:var(--muted-fg);font-size:14px">${esc(s.role)}</small></span><button class="x" data-close>×</button></h3>
@@ -694,10 +701,21 @@ async function openChat(sid, keep){
   const nb = $('#cBox'); nb.scrollTop = nb.scrollHeight;
   if (!canWrite) return;
   setVoiceBtn();
-  const markAt = () => document.querySelectorAll('[data-at]').forEach(b => b.classList.toggle('primary', $('#cIn').value.includes('@' + b.dataset.at)));
+  // 「@모두」 = 헤르메스 뺀 넷의 버튼을 한꺼번에 켜고 끔. 헤르메스까지 누르면 다섯 다 답함
+  const allBots = crew.filter(c => c.bot !== '헤르메스').map(aName);
+  const alias = Object.fromEntries(crew.map(c => [aName(c), c.bot]));   // 방구 → 클로드
+  const hasAt = (v, n) => { v = v.replace(/@쵸파(파|맘)/g, ''); return v.includes('@' + n) || (!!alias[n] && v.includes('@' + alias[n])); };
+  const markAt = () => { const v = $('#cIn').value; document.querySelectorAll('[data-at]').forEach(b => b.classList.toggle('primary', b.dataset.at === '모두' ? (hasAt(v, '모두') || allBots.every(n => hasAt(v, n))) : hasAt(v, b.dataset.at) || (hasAt(v, '모두') && allBots.includes(b.dataset.at)))); };
+  const dropAt = (v, n) => [n, alias[n]].filter(Boolean).reduce((x, k) => x.replace(new RegExp('@' + k + '(?![파맘])', 'g'), ''), v).replace(/\s{2,}/g, ' ').replace(/^\s+/, '');
   document.querySelectorAll('[data-at]').forEach(b => b.onclick = () => {
-    const ta = $('#cIn'), at = '@' + b.dataset.at;
-    ta.value = ta.value.includes(at) ? ta.value.replace(at, '').replace(/^\s+/, '') : at + ' ' + ta.value;
+    const ta = $('#cIn'), n = b.dataset.at;
+    if (n === '모두'){
+      const on = hasAt(ta.value, '모두') || allBots.every(x => hasAt(ta.value, x));
+      let v = dropAt(ta.value, '모두');
+      if (on) allBots.forEach(x => { v = dropAt(v, x); });
+      else v = allBots.filter(x => !hasAt(v, x)).map(x => '@' + x + ' ').join('') + v;
+      ta.value = v;
+    } else ta.value = hasAt(ta.value, n) ? dropAt(ta.value, n) : '@' + n + ' ' + ta.value;
     markAt(); ta.focus();
   });
   const send = async () => {
