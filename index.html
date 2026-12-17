@@ -688,7 +688,7 @@ const talkOf = text => (String(text || '').trim().match(TALK_RX) || [])[1];
 const aiTag = bot => { const a = CREW_AI[bot]; return a ? `<span style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;font-size:10.5px;font-weight:600;line-height:16px;vertical-align:1px;color:#fff;background:${a[1]}">${esc(a[0])}</span>` : ''; };
 // 다리와 같은 규칙: 글에 「@봇이름」이 있으면 그 봇, 없으면 클로드
 const aName = c => sById(c.animal_id)?.name || c.bot;   // 화면에선 동물 이름(방구), @클로드·@방구 둘 다 알아들음
-const called = text => { const t = text.replace(/@쵸파(파|맘)/g, ''), all = t.includes('@모두'); const n = crew.filter(c => t.includes('@' + c.bot) || t.includes('@' + aName(c)) || all).map(aName); return n.length ? n : crew.filter(c => c.bot === '클로드').map(aName); };
+const called = text => { const t = text.replace(/@쵸파(파|맘)/g, ''), all = t.includes('@모두'); const n = crew.filter(c => t.includes('@' + c.bot) || t.includes('@' + aName(c)) || all).map(aName); return n.length ? n : crew.slice(0, 1).map(aName); };   // 안 부르면 자리 순서 첫 직원(다리와 같은 규칙)
 // 봇 글의 **굵게**·`코드`·목록(- · 1.)·제목(#)을 정리해 보여 줌. 글자는 linkify 에서 먼저 esc
 const md = text => {
   const inl = t => linkify(t).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/`([^`\n]+)`/g, '<code>$1</code>');
@@ -717,7 +717,7 @@ function crewPanel(msgs){
 }
 // AI 한자리 버전(회의실 화면 + 맥 수신기 공통, agentpeerchat/VERSION 과 같은 값으로 함께 올림)
 // 규칙: 첫째=호환 깨짐·데이터 구조, 둘째=새 기능·화면(셋째 0), 셋째=버그·문구·작은 UI. 공개하는 날 1.0.0
-const AIH_VERSION = '0.3.0';
+const AIH_VERSION = '0.3.1';
 // 회의실 설정 칸(12-17): 대화 정도·참가자(닉네임·맡은 일)·지난 단톡방. 봇 성격 고치기는 5단계에서 여기로
 function crewSettings(curTalk){
   const talk = `<div class="sec">대화 정도 — ${esc(TALK.find(t => t[0] === curTalk)?.[1] || '')}</div><div class="talks">${TALK.map(([k, d]) => `<button class="btn sm${k === curTalk ? ' primary' : ''}" data-talk="${k}" title="${esc(d)}">${k}</button>`).join('')}</div>`;
@@ -762,7 +762,7 @@ async function openChat(sid, keep){
     return mine ? b : `<div class="mrow${flat ? ' flat' : ''}">${face}${b}</div>`;
   };
   const curTalk = talkOf([...msgs].reverse().find(m => m.role === 'user' && talkOf(m.text))?.text) || '활발';
-  const empty = room === 'crew' ? '회의실이 새로 열렸습니다. 아래에서 직원을 골라 불러 보세요. 부르지 않으면 클로드가 답합니다.' : `${esc(s.name)}에게 하고 싶은 말을 적어 보세요. 일을 정하면 「이대로 맡기기」 버튼이 나옵니다.`;
+  const empty = room === 'crew' ? '회의실이 새로 열렸습니다. @로 직원을 불러 보세요.' : `${esc(s.name)}에게 하고 싶은 말을 적어 보세요. 일을 정하면 「이대로 맡기기」 버튼이 나옵니다.`;
   const inner = (msgs.map(bub).join('') || `<div class="empty">${empty}</div>`)
     + (chatThinking ? `<div class="msg think">${think}</div>` : '');
   // 새로 온 직원 말의 목소리 재생(열어 둔 창에서만, 처음 열 때 있던 말은 안 틂). 목소리 파일은 글보다 몇 초 늦게 붙음
@@ -779,7 +779,7 @@ async function openChat(sid, keep){
   const other = room && (room === 'crew' ? 'team' : 'crew');
   const swap = other ? `<button class="btn sm" data-room="${other}">${other === 'team' ? '지난 단톡방' : '회의실'} 보기</button>` : '';
   // 회의실: 직원 칩 줄은 폰에서 칸을 많이 차지해 12-17 「@」 버튼 하나로 바꿈(누르면 @ 자동완성 목록이 뜸)
-  const write = canWrite ? `<div class="atwrap"${room === 'crew' ? ' style="margin-top:8px"' : ''}><div id="atPop" class="atpop hidden"></div><textarea id="cIn" placeholder="${room === 'crew' ? '@로 부를 직원을 고르세요(@모두 = 다섯 모두). 안 부르면 방구가 답합니다.' : team ? '이름을 부르면 그 직원이, 「다들」이라고 하면 모두 답합니다. 부르지 않으면 쵸파가 답합니다.' : '예) 오늘 눈 온 거로 릴스 하나 만들자. 답을 기다리는 동안에도 더 적어 보내도 됩니다.'}" style="min-height:70px"></textarea></div>
+  const write = canWrite ? `<div class="atwrap"${room === 'crew' ? ' style="margin-top:8px"' : ''}><div id="atPop" class="atpop hidden"></div><textarea id="cIn" placeholder="${room === 'crew' ? '@로 부를 직원을 고르세요(@모두 = 다섯 모두)' : team ? '이름을 부르면 그 직원이, 「다들」이라고 하면 모두 답합니다. 부르지 않으면 쵸파가 답합니다.' : '예) 오늘 눈 온 거로 릴스 하나 만들자. 답을 기다리는 동안에도 더 적어 보내도 됩니다.'}" style="min-height:70px"></textarea></div>
     <div class="row"><button class="btn primary" id="cGo">보내기</button>${room === 'crew' ? '<button class="btn" id="cAt" title="부를 직원 고르기" style="min-width:44px;font-weight:700">@</button>' : ''}<span class="hint kbdhint" style="font-size:12px">Ctrl+Enter로도 보냅니다</span><span style="flex:1"></span>${room === 'crew' ? '' : '<button class="btn sm voiceBtn" data-voice="1"></button>'}${room === 'crew' ? '' : team ? swap : `<button class="btn sm" data-cfg="${esc(sid)}">지침 보기</button>`}</div>`
     : `<div class="row" style="margin-top:10px"><span class="sub" style="margin:0;flex:1">${room === 'team' ? '지난 단톡방은 읽기만 합니다. 새 대화는 회의실에서 해 주세요.' : '회의실은 지금 잠겨 있습니다. 읽기만 됩니다.'}</span>${swap}</div>`;
   const cfg = room === 'crew' && canWrite ? `<button class="btn sm" id="crewCfg" title="회의실 설정">⚙ ${esc(curTalk)}</button>` : '';
