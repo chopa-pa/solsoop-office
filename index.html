@@ -399,6 +399,7 @@ body.roomPage .chat{flex:1;max-height:none;min-height:0}
 .crew-who{display:flex;align-items:center;gap:12px;padding:4px 0 6px}
 .crew-who .crew-av{width:56px;height:56px}
 
+.crew-older{align-self:center;flex:none;height:34px!important;font-size:13px!important}
 .crew-btn{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 14px;border:1px solid var(--border-strong);border-radius:var(--radius);background:var(--card);font-size:14px;line-height:20px;font-weight:600;white-space:nowrap}
 .crew-btn svg{width:16px;height:16px;color:var(--sub)}
 .crew-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px}
@@ -597,6 +598,8 @@ const STATUS = {idle:'쉬는 중',working:'일하는 중',waiting:'확인 기다
 const PEOPLE = {'lottopet@gmail.com':'쵸파파','withzoo2018@gmail.com':'쵸파맘'};
 const RS = {queued:['대기',''], running:['실행 중','running'], error:['막힘','error']};
 let chatSid = null, chatSeq = 0, chatThinking = false, chatHtml = '';
+// 회의실은 최근 60개부터, 맨 위로 올리거나 「이전 대화 더 보기」를 누르면 60개씩 더(v0.4.2, 12-18 쵸파파)
+let crewLimit = 60, crewMore = false, crewLoading = false;
 let points = [], judges = {review:0, manager:0}, game = {}, crew = [];
 const chatHeard = {};
 let me = '', staff = [], tasks = [], openTask = null, showAllDone = false, runsToday = 0, loadSeq = 0, showSeq = 0;
@@ -1049,7 +1052,7 @@ function crewPanel(msgs){
 }
 // AI 한자리 버전(회의실 화면 + 맥 수신기 공통, agentpeerchat/VERSION 과 같은 값으로 함께 올림)
 // 규칙: 첫째=호환 깨짐·데이터 구조, 둘째=새 기능·화면(셋째 0), 셋째=버그·문구·작은 UI. 공개하는 날 1.0.0
-const AIH_VERSION = '0.4.1';
+const AIH_VERSION = '0.4.2';
 // 회의실 설정 칸(12-17, 12-18 v0.4.0 모양): 대화 정도·참가자(닉네임·맡은 일)·지난 단톡방. 봇 성격 고치기는 다음 단계에서 참가자 줄 › 로
 const talkDesc = k => `<b>${esc(k)}</b> — ${esc(TALK.find(t => t[0] === k)?.[1] || '').replace('(사용량 많음)', '<span class="crew-cost">(사용량 많음)</span>')}`;
 function crewSettings(curTalk){
@@ -1109,6 +1112,7 @@ function crewList(msgs){
     out.push(`<article class="crew-msg bot${cont ? ' is-cont' : ''}" id="m${esc(m.id)}">${c ? crewAv(c) : crewAv(null, sById(m.staff_id))}<div class="crew-body"><div class="crew-by"><span class="crew-nm">${esc(c ? aName(c) : m.who || '')}</span>${c ? crewTag(c.bot) : ''}<time class="crew-tm">${crewHm(m.at)}</time></div>${rp}<div class="crew-md">${crewRefs(md(m.text))}</div></div></article>`);
     prevBot = key;
   }
+  if (out.length && crewMore) out.unshift(`<button class="crew-btn crew-older" type="button" data-more>이전 대화 더 보기</button>`);
   if (!out.length) return `<div class="crew-empty"><div class="crew-faces">${crew.map(c => crewAv(c)).join('')}</div><h2>회의실이 새로 열렸습니다</h2><p>아래 @ 버튼으로 직원을 불러 보세요.</p></div>`;
   // 기다림: 지금 로직 그대로(chatThinking, 부른 직원 = called()). 대화 정도 글이면 봇이 답하지 않으니 줄 없음
   const u = [...msgs].reverse().find(m => m.role === 'user');
@@ -1132,13 +1136,24 @@ async function crewCheckVer(){
 setInterval(crewCheckVer, 5 * 60 * 1000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') crewCheckVer(); });
 function crewToast(t){ const d = document.querySelector('.crew-toast'); if (!d){ toast(t); return; } d.textContent = t; d.hidden = false; clearTimeout(d._t); d._t = setTimeout(() => { d.hidden = true; }, 2200); }
+async function crewLoadMore(sid){
+  if (!crewMore || crewLoading) return;
+  crewLoading = true; crewLimit += 60;
+  try { await openChat(sid, true); } finally { crewLoading = false; }
+}
 function crewChat(sid, msgs, wasOpen, atEnd, canWrite){
   const curTalk = talkOf([...msgs].reverse().find(m => m.role === 'user' && talkOf(m.text))?.text) || '활발';
   const [stackHtml, stackLabel] = crewStack(crewWait(msgs)), inner = crewList(msgs);
   const box = $('#cBox'), root = box && box.closest('.crew');
   // 이미 열린 회의실: 대화 목록 안쪽·머리줄 얼굴·칸 내용만 바꾼다(입력 줄은 그대로)
   if (wasOpen && root){
-    if (chatHtml !== inner){ chatHtml = inner; box.innerHTML = inner; if (atEnd) box.scrollTop = box.scrollHeight; }
+    if (chatHtml !== inner){
+      // 맨 아래가 아니면 보던 글 자리를 지킨다(위에 이전 글이 붙거나 아래에 새 글이 와도 화면이 튀지 않게)
+      const top = box.getBoundingClientRect().top, a = !atEnd && [...box.children].find(el => el.id && el.getBoundingClientRect().bottom > top), off = a ? a.getBoundingClientRect().top - top : 0;
+      chatHtml = inner; box.innerHTML = inner;
+      const n = a && document.getElementById(a.id);
+      if (atEnd) box.scrollTop = box.scrollHeight; else if (n) box.scrollTop += n.getBoundingClientRect().top - top - off;
+    }
     const put = (el, h) => { if (el && el._h !== h){ el._h = h; el.innerHTML = h; } };
     const st = root.querySelector('.crew-stack'); put(st, stackHtml); st.setAttribute('aria-label', stackLabel);
     const gt = root.querySelector('#crewTalk'); if (gt) gt.textContent = curTalk;
@@ -1159,6 +1174,7 @@ function crewChat(sid, msgs, wasOpen, atEnd, canWrite){
     + pane('crewMembers', `참가자 ${crew.length}`, '참가자', crewPanel(msgs)) + (canWrite ? pane('crewSettings', '설정', '설정', crewSettings(curTalk)) : '')
     + `</div><div class="crew-toast" role="status" hidden></div></div>`);
   const r = $('#modal .crew'), chat = $('#cBox'); chat.scrollTop = chat.scrollHeight;
+  chat.addEventListener('scroll', () => { if (chat.scrollTop < 60) crewLoadMore(sid); }, {passive: true});
   // 참가자·설정 칸은 하나만 열림(같은 버튼을 다시 누르면 닫힘). 폰에선 덮개도 같이(PC는 CSS가 덮개를 숨김)
   const panes = {members: [r.querySelector('#crewMembers'), r.querySelector('.crew-stack')], settings: [r.querySelector('#crewSettings'), r.querySelector('.crew-gear')]};
   const showPane = which => { let any = false; for (const k in panes){ const [p, b] = panes[k]; if (!p || !b) continue; const on = k === which && p.hidden; p.hidden = !on; b.setAttribute('aria-expanded', String(on)); any = any || on; } r.querySelector('.crew-dim').hidden = !any; };
@@ -1166,6 +1182,7 @@ function crewChat(sid, msgs, wasOpen, atEnd, canWrite){
     if (e.target.closest('.crew-stack')) return showPane('members');
     if (e.target.closest('.crew-gear')) return showPane('settings');
     if (e.target.closest('.crew-dim,[data-shut]')) return showPane(null);
+    if (e.target.closest('[data-more]')) return crewLoadMore(sid);
     const a = e.target.closest('.crew-rp');
     if (a){ e.preventDefault(); const t = document.getElementById(a.getAttribute('href').slice(1)); if (t) t.scrollIntoView({block:'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); return; }
     const b = e.target.closest('.crew-seg [data-talk]');
@@ -1234,11 +1251,13 @@ async function openChat(sid, keep){
   const s = room ? {...ROOMS[sid], name: sid === 'team' && defRoom() === 'crew' ? '지난 단톡방' : ROOMS[sid].name} : sById(sid); if (!s) return;
   const canWrite = !room || sid === defRoom();   // 기본 방이 아닌 방은 읽기만
   const seq = ++chatSeq; openTask = null;
+  if (room === 'crew' && chatSid !== sid) crewLimit = 60;
   let qq = sb.from('office_chat').select('*');
   qq = room ? qq.eq('room', room) : qq.eq('staff_id', sid).is('room', null);
-  const {data, error} = await qq.order('at', {ascending:false}).order('id', {ascending:false}).limit(60);
+  const {data, error} = await qq.order('at', {ascending:false}).order('id', {ascending:false}).limit(room === 'crew' ? crewLimit : 60);
   if (seq !== chatSeq) return;
   if (error){ toast('대화 불러오기 실패: ' + error.message); return; }
+  if (room === 'crew') crewMore = (data || []).length >= crewLimit;
   const wasOpen = chatSid === sid, box = $('#cBox'), atEnd = !box || box.scrollHeight - box.scrollTop - box.clientHeight < 40;
   chatSid = sid;
   const msgs = (data || []).reverse();
