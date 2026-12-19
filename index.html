@@ -673,8 +673,10 @@ function render(){
 function openModal(html){ $('#modal').innerHTML = html; $('#ov').classList.remove('hidden'); }
 function closeModal(){ $('#ov').classList.add('hidden'); openTask = null; chatSid = null; showSeq++; chatSeq++; }
 // 회의실 전용 탭에서는 회의실 창을 닫지 않는다(닫으면 빈 화면)
-const roomPage = location.hash === '#crew';
-if (roomPage){ document.body.classList.add('roomPage'); document.title = '솔숲 회의실'; }
+const aiHost = location.hostname.startsWith('ai.');   // 12-20 ai.staysolsoop.kr = 회의실만 여는 주소
+const roomPage = aiHost || location.hash === '#crew';
+if (roomPage){ document.body.classList.add('roomPage'); document.title = aiHost ? 'AI 한자리' : '솔숲 회의실'; }
+if (aiHost){ $('#login h1').textContent = 'AI 한자리'; $('#login p').textContent = '정해 둔 계정만 들어올 수 있습니다. 이 기기에서 처음 한 번만 로그인하면 됩니다.'; }
 $('#ov').addEventListener('click', e => { if (e.target.id === 'ov' && !roomPage) closeModal(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !roomPage) closeModal(); });
 
@@ -1052,14 +1054,14 @@ function crewPanel(msgs){
 }
 // AI 한자리 버전(회의실 화면 + 맥 수신기 공통, agentpeerchat/VERSION 과 같은 값으로 함께 올림)
 // 규칙: 첫째=호환 깨짐·데이터 구조, 둘째=새 기능·화면(셋째 0), 셋째=버그·문구·작은 UI. 공개하는 날 1.0.0
-const AIH_VERSION = '0.6.0';
+const AIH_VERSION = '0.7.0';
 // 회의실 설정 칸(12-17, 12-18 v0.4.0 모양): 대화 정도·참가자(닉네임·맡은 일)·지난 단톡방. 봇 성격 고치기는 다음 단계에서 참가자 줄 › 로
 const talkDesc = k => `<b>${esc(k)}</b> — ${esc(TALK.find(t => t[0] === k)?.[1] || '').replace('(사용량 많음)', '<span class="crew-cost">(사용량 많음)</span>')}`;
 function crewSettings(curTalk){
   const seg = `<div class="crew-sec" role="heading" aria-level="3">대화 정도</div><div class="crew-seg" role="radiogroup" aria-label="대화 정도">${TALK.map(([k, d]) => `<button type="button" role="radio" data-talk="${k}"${k === curTalk ? ' class="is-on"' : ''} aria-checked="${k === curTalk}" title="${esc(d)}">${k}</button>`).join('')}</div><p class="crew-seg-d">${talkDesc(curTalk)}</p>`;
   const go = CREW_IC.go.replace('<svg', '<svg class="crew-go"');
   const people = crew.map(c => `<li class="crew-row">${crewAv(c)}<div class="crew-row-t"><div class="crew-row-1"><span class="crew-nm">${esc(aName(c))}</span>${crewTag(c.bot)}</div><div class="crew-role">@${esc(c.bot)} · ${esc(c.role || '')}</div></div>${go}</li>`).join('');
-  return `${seg}<div class="crew-sec" role="heading" aria-level="3">참가자</div><ul class="crew-list">${people}</ul><div class="crew-next">봇 성격·끼어들기 설정은 다음 단계에서 여기서 고칠 수 있게 합니다.<ul><li>닉네임</li><li>성격·말투</li><li>끼어들기 정도</li></ul></div><div class="crew-foot"><button class="crew-btn" type="button" data-room="team">지난 단톡방 보기${go}</button><button class="crew-ver crew-reload" type="button" title="눌러서 새로고침">AI 한자리 v${AIH_VERSION} · 새로고침</button></div>`;
+  return `${seg}<div class="crew-sec" role="heading" aria-level="3">참가자</div><ul class="crew-list">${people}</ul><div class="crew-next">봇 성격·끼어들기 설정은 다음 단계에서 여기서 고칠 수 있게 합니다.<ul><li>닉네임</li><li>성격·말투</li><li>끼어들기 정도</li></ul></div><div class="crew-foot"><button class="crew-btn" type="button" data-room="team">지난 단톡방 보기${go}</button><button class="crew-ver crew-reload" type="button" title="눌러서 새로고침">AI 한자리 v${AIH_VERSION} · 새로고침</button></div><div class="crew-foot"><button class="crew-btn" type="button" data-out="local">이 기기에서 나가기</button><button class="crew-btn" type="button" data-out="global" title="폰을 잃어버렸을 때">모든 기기에서 나가기</button></div>`;
 }
 // ---------- 회의실 v0.4.0 화면(Claude Design 인계 12-18): .crew 뼈대 ----------
 // 다시 그릴 땐 .crew-chat 안쪽·머리줄 얼굴·칸 내용만 바꾸고 입력 줄(.crew-in)은 그대로 둔다(한글 조합·커서 유지)
@@ -1125,6 +1127,13 @@ function crewList(msgs){
 // 회의실 안 토스트(사무실 .toast 는 그대로)
 // 12-18 새로고침: 설정 칸 버전 줄을 누르거나, 새 버전이 올라오면 위에 뜨는 알림을 누른다(폰은 당겨서 새로고침이 안 됨)
 document.addEventListener('click', (e) => { if (e.target.closest('.crew-reload, .crew-upd')) location.reload(); });
+// 12-20 로그인 잠금: 이 기기만 / 모든 기기(폰 잃어버렸을 때, 다른 기기 로그인은 길어도 1시간 안에 끊김)
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-out]'); if (!b) return;
+  const all = b.dataset.out === 'global';
+  if (all && !confirm('모든 기기의 로그인을 끊을까요? 이 기기도 다시 로그인해야 합니다.')) return;
+  await sb.auth.signOut({scope: all ? 'global' : 'local'}); location.reload();
+});
 async function crewCheckVer(){
   const root = document.querySelector('.crew'); if (!root || root.querySelector('.crew-upd')) return;
   try {
@@ -1441,7 +1450,10 @@ function sched(){   // 실시간 연결이 끊겨도 새로: 실행 중 일감�
 async function start(){
   const {data} = await sb.auth.getSession();
   if (!data.session){ $('#login').classList.remove('hidden'); $('#app').classList.add('hidden'); return; }
-  me = PEOPLE[data.session.user.email] || data.session.user.email;
+  if (!PEOPLE[data.session.user.email]){   // 12-20 정해 둔 계정(쵸파파·쵸파맘)만
+    await sb.auth.signOut({scope:'local'}); $('#login').classList.remove('hidden'); $('#app').classList.add('hidden'); $('#lErr').textContent = '이 계정은 들어올 수 없습니다.'; return;
+  }
+  me = PEOPLE[data.session.user.email];
   $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
   await load();
   if (roomPage) openChat(defRoom());
