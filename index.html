@@ -268,6 +268,9 @@ body.roomPage .chat{flex:1;max-height:none;min-height:0}
 .crew-day{align-self:center;font-size:12px;line-height:16px;color:var(--muted-fg)}
 .crew-sys{display:flex;align-items:center;gap:10px;font-size:12px;line-height:16px;color:var(--muted-fg);text-align:center}
 .crew-sys:before,.crew-sys:after{content:"";flex:1;height:1px;background:var(--border)}
+/* 12-20 긴 봇 글은 접어 첫 부분만(Pachat tldr 처럼), 펼치기 버튼 */
+.crew-md.is-long:not(.open){max-height:9.5em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 60%,transparent);mask-image:linear-gradient(#000 60%,transparent)}
+.crew .crew-unfold{display:block;justify-self:start;align-self:start;margin:4px 0 0;text-align:left;border:0;background:none;padding:4px 0;cursor:pointer;font:inherit;font-size:13px;line-height:18px;font-weight:600;color:var(--sub);text-decoration:underline;text-underline-offset:3px}
 
 /* 사람 글: 오른쪽 말풍선, 상태는 풍선 밖 아래 */
 .crew-msg.me{align-self:flex-end;display:flex;flex-direction:column;align-items:flex-end;gap:3px;max-width:84%}
@@ -1054,7 +1057,7 @@ function crewPanel(msgs){
 }
 // AI 한자리 버전(회의실 화면 + 맥 수신기 공통, agentpeerchat/VERSION 과 같은 값으로 함께 올림)
 // 규칙: 첫째=호환 깨짐·데이터 구조, 둘째=새 기능·화면(셋째 0), 셋째=버그·문구·작은 UI. 공개하는 날 1.0.0
-const AIH_VERSION = '0.7.0';
+const AIH_VERSION = '0.8.0';
 // 회의실 설정 칸(12-17, 12-18 v0.4.0 모양): 대화 정도·참가자(닉네임·맡은 일)·지난 단톡방. 봇 성격 고치기는 다음 단계에서 참가자 줄 › 로
 const talkDesc = k => `<b>${esc(k)}</b> — ${esc(TALK.find(t => t[0] === k)?.[1] || '').replace('(사용량 많음)', '<span class="crew-cost">(사용량 많음)</span>')}`;
 function crewSettings(curTalk){
@@ -1095,6 +1098,9 @@ function crewStack(w){
     `참가자 ${crew.length}${names.length ? ' — ' + names.join('·') + ' 답 기다리는 중' : ''}`];
 }
 // 대화 목록 안쪽: 날짜 줄·대화 정도 안내·사람 글·봇 글·기다림 줄(또는 빈 방)
+const CREW_LONG = 600;   // 12-20 이보다 긴 봇 글은 접음(봇은 첫 줄에 요약을 씀)
+const crewOpen = new Set();   // 펼친 긴 글(다시 그려도 유지)
+document.addEventListener('click', e => { const b = e.target.closest('[data-long]'); if (!b) return; const id = b.dataset.long, open = !crewOpen.has(id); open ? crewOpen.add(id) : crewOpen.delete(id); b.previousElementSibling.classList.toggle('open', open); b.textContent = open ? '접기' : '전체 보기'; });
 function crewList(msgs){
   const ST = {pending:'is-queued', sending:'is-sending', sent:'is-sent', error:'is-failed', held:'is-held'};
   let day = '', prevBot = null; const out = [];
@@ -1108,10 +1114,11 @@ function crewList(msgs){
       continue;
     }
     const c = m.bot && crew.find(x => x.bot === m.bot), key = c ? c.bot : m.who || m.staff_id || '';
+    if (String(m.text || '').startsWith('⏳ ')){ prevBot = null; out.push(`<div class="crew-sys" id="m${esc(m.id)}"><span>${esc(c ? aName(c) : m.who || '')} · ${esc(m.text.slice(2))} · ${crewHm(m.at)}</span></div>`); continue; }   // 12-20 일감 진행 글
     const o = m.reply_to && msgs.find(x => x.id === m.reply_to), oc = o && o.bot && crew.find(x => x.bot === o.bot);
     const rp = m.reply_to ? `<a class="crew-rp" href="#m${esc(m.reply_to)}">${CREW_IC.reply}${o ? `<b>${esc(oc ? aName(oc) : o.who || '')}</b><span>${esc(String(o.text || '').replace(/\*\*|`|^#+ /gm, '').replace(/\s+/g, ' ').slice(0, 40))}</span>` : `<span>#${esc(m.reply_to)} 글</span>`}</a>` : '';
     const cont = !rp && prevBot === key;
-    out.push(`<article class="crew-msg bot${cont ? ' is-cont' : ''}" id="m${esc(m.id)}">${c ? crewAv(c) : crewAv(null, sById(m.staff_id))}<div class="crew-body"><div class="crew-by"><span class="crew-nm">${esc(c ? aName(c) : m.who || '')}</span>${c ? crewTag(c.bot) : ''}<time class="crew-tm">${crewHm(m.at)}</time></div>${rp}<div class="crew-md">${crewRefs(md(m.text))}</div></div></article>`);
+    out.push(`<article class="crew-msg bot${cont ? ' is-cont' : ''}" id="m${esc(m.id)}">${c ? crewAv(c) : crewAv(null, sById(m.staff_id))}<div class="crew-body"><div class="crew-by"><span class="crew-nm">${esc(c ? aName(c) : m.who || '')}</span>${c ? crewTag(c.bot) : ''}<time class="crew-tm">${crewHm(m.at)}</time></div>${rp}${String(m.text || '').length > CREW_LONG ? `<div class="crew-md is-long${crewOpen.has(String(m.id)) ? ' open' : ''}">${crewRefs(md(m.text))}</div><button class="crew-unfold" type="button" data-long="${esc(m.id)}">${crewOpen.has(String(m.id)) ? '접기' : '전체 보기'}</button>` : `<div class="crew-md">${crewRefs(md(m.text))}</div>`}</div></article>`);
     prevBot = key;
   }
   if (out.length && crewMore) out.unshift(`<button class="crew-btn crew-older" type="button" data-more>이전 대화 더 보기</button>`);
