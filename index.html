@@ -254,6 +254,10 @@ body.roomPage .chat{flex:1;max-height:none;min-height:0}
 .crew-stack img{position:relative;width:24px;height:24px;margin-left:-6px;border-radius:50%;object-fit:cover;background:#f7f4ee;box-shadow:0 0 0 2px var(--card)}
 .crew-stack img:first-child{margin-left:0}
 .crew-stack img.is-waiting{z-index:1;box-shadow:0 0 0 2px var(--primary)}
+/* 12-20 봇 연결 상태(맥 수신기 → 다리 → office_crew.status) */
+.crew-stack img.is-off,.crew-row.is-off .crew-av{filter:grayscale(1);opacity:.45}
+.crew-off{margin-left:6px;font-size:12px;font-weight:700;color:var(--danger-fg)}
+.crew-state.is-off{color:var(--danger-fg);font-weight:600;white-space:normal;text-align:right}
 .crew-stack .crew-n{margin-left:6px;font-size:13px;line-height:18px;font-weight:600;color:var(--sub)}
 .crew-gear{gap:5px;padding:0 11px 0 9px;background:var(--muted);font-size:13px;line-height:18px;font-weight:600}
 .crew-gear svg{width:16px;height:16px;color:var(--sub)}
@@ -1051,13 +1055,13 @@ function crewWait(msgs){
 function crewPanel(msgs){
   const w = crewWait(msgs);
   return `<ul class="crew-list">${crew.map(c => {
-    const said = [...msgs].reverse().find(m => m.role === 'staff' && m.bot === c.bot), on = w.has(aName(c));
-    return `<li class="crew-row${on ? ' is-waiting' : ''}">${crewAv(c)}<div class="crew-row-t"><div class="crew-row-1"><span class="crew-nm">${esc(aName(c))}</span>${crewTag(c.bot)}</div><div class="crew-role">${esc(c.role || '')}</div></div><span class="crew-state">${on ? '답 기다리는 중' : `대기${said ? ' · ' + ago(said.at) + ' 말함' : ''}`}</span></li>`;
+    const said = [...msgs].reverse().find(m => m.role === 'staff' && m.bot === c.bot), on = w.has(aName(c)), st = crewSt(c);
+    return `<li class="crew-row${on ? ' is-waiting' : st ? ' is-off' : ''}">${crewAv(c)}<div class="crew-row-t"><div class="crew-row-1"><span class="crew-nm">${esc(aName(c))}</span>${crewTag(c.bot)}</div><div class="crew-role">${esc(c.role || '')}</div></div>${st && !on ? `<span class="crew-state is-off">⚠ ${esc(st.text)}</span>` : `<span class="crew-state">${on ? '답 기다리는 중' : `대기${said ? ' · ' + ago(said.at) + ' 말함' : ''}`}</span>`}</li>`;
   }).join('')}</ul>`;
 }
 // AI 한자리 버전(회의실 화면 + 맥 수신기 공통, agentpeerchat/VERSION 과 같은 값으로 함께 올림)
 // 규칙: 첫째=호환 깨짐·데이터 구조, 둘째=새 기능·화면(셋째 0), 셋째=버그·문구·작은 UI. 공개하는 날 1.0.0
-const AIH_VERSION = '0.8.0';
+const AIH_VERSION = '0.9.0';
 // 회의실 설정 칸(12-17, 12-18 v0.4.0 모양): 대화 정도·참가자(닉네임·맡은 일)·지난 단톡방. 봇 성격 고치기는 다음 단계에서 참가자 줄 › 로
 const talkDesc = k => `<b>${esc(k)}</b> — ${esc(TALK.find(t => t[0] === k)?.[1] || '').replace('(사용량 많음)', '<span class="crew-cost">(사용량 많음)</span>')}`;
 function crewSettings(curTalk){
@@ -1092,10 +1096,16 @@ const crewRefs = html => {
   return html.replace(new RegExp(`(<[^>]*>)|@(${n.join('|')})`, 'g'), (all, tag) => tag || `<span class="crew-ref">${all}</span>`);
 };
 // 머리줄 얼굴 다섯(답 기다리는 직원은 is-waiting)과 읽어 주는 이름
+// 12-20 봇 연결 상태: 10분 안에 들어온 상태만 믿고, ok 가 아니면 {text}
+const CREW_OFF = {down:'꺼짐', server:'메시지 서버 연결 안 됨', login:'로그인 필요', limit:'사용량 한도'};
+function crewSt(c){
+  if (!c.status || c.status === 'ok' || !c.status_at || Date.now() - new Date(c.status_at) > 10 * 60e3) return null;
+  return {code: c.status, text: c.status_note || CREW_OFF[c.status] || c.status};
+}
 function crewStack(w){
-  const names = crew.map(aName).filter(n => w.has(n));
-  return [`${crew.map(c => crewAv(c).replace('class="crew-av"', w.has(aName(c)) ? 'class="is-waiting"' : '')).join('')}<span class="crew-n">${crew.length}</span>`,
-    `참가자 ${crew.length}${names.length ? ' — ' + names.join('·') + ' 답 기다리는 중' : ''}`];
+  const names = crew.map(aName).filter(n => w.has(n)), off = crew.filter(crewSt);
+  return [`${crew.map(c => crewAv(c).replace('class="crew-av"', w.has(aName(c)) ? 'class="is-waiting"' : crewSt(c) ? 'class="is-off"' : '')).join('')}<span class="crew-n">${crew.length}</span>${off.length ? `<span class="crew-off">⚠ ${off.length}</span>` : ''}`,
+    `참가자 ${crew.length}${names.length ? ' — ' + names.join('·') + ' 답 기다리는 중' : ''}${off.length ? ' — ' + off.map(c => aName(c) + ' ' + crewSt(c).text).join(', ') : ''}`];
 }
 // 대화 목록 안쪽: 날짜 줄·대화 정도 안내·사람 글·봇 글·기다림 줄(또는 빈 방)
 const CREW_LONG = 600;   // 12-20 이보다 긴 봇 글은 접음(봇은 첫 줄에 요약을 씀)
