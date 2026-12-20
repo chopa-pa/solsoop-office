@@ -250,7 +250,7 @@ body.roomPage .chat{flex:1;max-height:none;min-height:0}
 .room-ppl{flex:none;padding:4px 14px;font-size:12px;line-height:16px;color:var(--muted-fg);background:var(--card);border-bottom:1px solid var(--border);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .crew-desc{display:none;font-size:13px;line-height:18px;color:var(--muted-fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .crew-head .crew-sp{flex:1;min-width:0}
-.crew-stack,.crew-gear,.crew-x{display:inline-flex;align-items:center;height:36px;border:0;border-radius:var(--radius-pill);background:none}
+.crew-stack,.crew-gear,.crew-jobs,.crew-x{display:inline-flex;align-items:center;height:36px;border:0;border-radius:var(--radius-pill);background:none}
 .crew-stack{padding:0 8px 0 6px}
 .crew-stack img{position:relative;width:24px;height:24px;margin-left:-6px;border-radius:50%;object-fit:cover;background:#f7f4ee;box-shadow:0 0 0 2px var(--card)}
 .crew-stack img:first-child{margin-left:0}
@@ -296,8 +296,23 @@ body.roomPage .chat{flex:1;max-height:none;min-height:0}
 .crew-gear svg{width:16px;height:16px;color:var(--sub)}
 .crew-x{justify-content:center;width:36px;color:var(--sub)}
 .crew-x svg{width:18px;height:18px}
-.crew-stack[aria-expanded=true],.crew-gear[aria-expanded=true]{background:var(--accent);color:var(--accent-fg)}
-.crew-gear[aria-expanded=true] svg{color:var(--accent-fg)}
+.crew-stack[aria-expanded=true],.crew-gear[aria-expanded=true],.crew-jobs[aria-expanded=true]{background:var(--accent);color:var(--accent-fg)}
+.crew-gear[aria-expanded=true] svg,.crew-jobs[aria-expanded=true] svg{color:var(--accent-fg)}
+/* 12-21 일감 판(office_jobs): 머리 「일감」 버튼과 칸 */
+.crew-jobs{gap:5px;padding:0 11px 0 9px;background:var(--muted);font-size:13px;line-height:18px;font-weight:600}
+.crew-jobs svg{width:16px;height:16px;color:var(--sub)}
+.crew-jobs .job-live{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--primary);color:#fff;font-size:11px;line-height:18px;text-align:center}
+.job-row{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--muted)}
+.job-row:last-child{border-bottom:0}
+.job-st{flex:none;min-width:48px;padding:2px 8px;border-radius:var(--radius-pill);background:var(--muted);color:var(--sub);font-size:12px;line-height:16px;font-weight:600;text-align:center}
+.job-st.st-running{background:var(--accent);color:var(--accent-fg)}
+.job-st.st-queued{background:var(--muted);color:var(--sub)}
+.job-st.st-failed,.job-st.st-interrupted{background:var(--danger-bg, #fdecec);color:var(--danger-fg)}
+.job-b{flex:1;min-width:0}
+.job-t{font-size:14px;line-height:20px;overflow-wrap:anywhere}
+.job-m{margin-top:2px;font-size:12px;line-height:16px;color:var(--muted-fg)}
+.job-m .job-warn{color:var(--danger-fg);font-weight:600}
+.job-empty{margin:12px 0;font-size:13px;line-height:20px;color:var(--muted-fg)}
 .crew.is-page .crew-x{display:none}
 
 /* ── 대화 목록 ── */
@@ -641,7 +656,7 @@ const RS = {queued:['대기',''], running:['실행 중','running'], error:['막�
 let chatSid = null, chatSeq = 0, chatThinking = false, chatHtml = '';
 // 회의실은 최근 60개부터, 맨 위로 올리거나 「이전 대화 더 보기」를 누르면 60개씩 더(v0.4.2, 12-18 쵸파파)
 let crewLimit = 60, crewMore = false, crewLoading = false;
-let points = [], judges = {review:0, manager:0}, game = {}, crew = [], invites = [], crewAll = [], rooms = [];
+let points = [], judges = {review:0, manager:0}, game = {}, crew = [], invites = [], crewAll = [], rooms = [], jobs = [];
 const chatHeard = {};
 let me = '', staff = [], tasks = [], openTask = null, showAllDone = false, runsToday = 0, loadSeq = 0, showSeq = 0;
 const $ = s => document.querySelector(s);
@@ -672,7 +687,7 @@ async function load(){
   if (a.error || b.error){ toast('불러오기 실패: ' + (a.error || b.error).message); return; }
   staff = a.data; tasks = b.data; runsToday = c.error ? '–' : (c.count || 0);
   const ws = weekStart();
-  const [pp, gg, jr, jm, cr, iv, rm] = await Promise.all([
+  const [pp, gg, jr, jm, cr, iv, rm, jb] = await Promise.all([
     sb.from('office_points').select('staff_id,task_id,kind,pts').gte('at', ws),
     sb.from('office_game').select('*'),
     sb.from('office_log').select('*', {count:'exact', head:true}).eq('staff_id', 'review').like('text', '%검수함%').gte('at', ws),
@@ -680,7 +695,8 @@ async function load(){
     sb.from('office_crew').select('*').order('sort'),
     sb.from('office_invites').select('id,kind,name,role,state,expires_at,joined_at,note,created_by,room_id')
       .or('state.in.(pending,creating,ready,joined),expires_at.gt.' + new Date(Date.now() - 2 * 86400e3).toISOString()).order('id', {ascending:false}).limit(1000),
-    sb.from('office_rooms').select('id,name,bots,state,note,host,reply_mode').order('id')
+    sb.from('office_rooms').select('id,name,bots,state,note,host,reply_mode').order('id'),
+    sb.from('office_jobs').select('*').or('state.in.(queued,running),updated_at.gte.' + new Date(Date.now() - 7 * 86400e3).toISOString()).order('updated_at', {ascending:false}).limit(500)
   ]);
   if (seq !== loadSeq) return;
   points = pp.data || []; game = Object.fromEntries((gg.data || []).map(g => [g.key, g.value || {}]));
@@ -688,6 +704,7 @@ async function load(){
   syncRooms();
   if (cr.data){ crewAll = cr.data; crew = crewFor(chatSid); }
   if (iv && iv.data) invites = iv.data;
+  if (jb && jb.data){ jobs = jb.data; crewJobsRefresh(); }
   judges = {review: jr.count || 0, manager: jm.count || 0};
   render(); sched(); if (gameOn) renderPick();
   if (openTask){ const t = tasks.find(x => x.id === openTask); if (t){ if (typing()) taskStale = true; else showTask(t.id, true); } }
@@ -1148,7 +1165,7 @@ function crewPanel(msgs){
 }
 // AI 한자리 버전(회의실 화면 + 맥 수신기 공통, agentpeerchat/VERSION 과 같은 값으로 함께 올림)
 // 규칙: 첫째=호환 깨짐·데이터 구조, 둘째=새 기능·화면(셋째 0), 셋째=버그·문구·작은 UI. 공개하는 날 1.0.0
-const AIH_VERSION = '0.12.1';
+const AIH_VERSION = '0.13.0';
 // 회의실 설정 칸(12-17, 12-18 v0.4.0 모양): 대화 정도·참가자(닉네임·맡은 일)·지난 단톡방. 봇 성격 고치기는 다음 단계에서 참가자 줄 › 로
 const talkDesc = k => `<b>${esc(k)}</b> — ${esc(TALK.find(t => t[0] === k)?.[1] || '').replace('(사용량 많음)', '<span class="crew-cost">(사용량 많음)</span>')}`;
 // ---------- 12-20 AI 초대(Pachat 식): 초대 글을 AI 에게 붙여 넣으면 스스로 들어옴. 만들기·취소는 DB 함수(운영자만) ----------
@@ -1386,6 +1403,7 @@ const CREW_ATTACH = false;   // 파일 올리기(v0.5.0에서 켬). 꺼져 있�
 const CREW_AI_KEY = {클로드:'claude', 코덱스:'codex', 헤르메스:'hermes', 뮤즈:'meta', 피클:'pickle'};
 const crewSvg = (d, w = 2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const CREW_IC = {
+  jobs: crewSvg('<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>'),
   gear: crewSvg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
   x: crewSvg('<path d="M6 6l12 12M18 6L6 18"/>'),
   reply: crewSvg('<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v4"/>'),
@@ -1478,6 +1496,41 @@ async function crewLoadMore(sid){
   crewLoading = true; crewLimit += 60;
   try { await openChat(sid, true); } finally { crewLoading = false; }
 }
+// 12-21 일감 판: 맥 수신기 일감(office_jobs, 1분쯤 늦음). 넘긴 일감은 넘겨받은 줄 하나로 「클로드 → 코덱스」
+const JOB_LABEL = {queued:'대기', running:'하는 중', done:'끝', failed:'멈춤', handed:'넘김', interrupted:'끊김'};
+const jobTarget = j => String(j.id || '').split(':').slice(1).join(':');
+function roomJobs(sid){
+  const mine = jobs.filter(j => j.room === sid);
+  const taken = new Set(mine.filter(j => j.from_bot).map(jobTarget));
+  const list = mine.filter(j => !(j.state === 'handed' && taken.has(jobTarget(j))));
+  const live = j => j.state === 'queued' || j.state === 'running';
+  const t = j => new Date(j.finished_at || j.started_at || j.created_at || j.updated_at).getTime() || 0;
+  return [...list.filter(live).sort((a, b) => t(b) - t(a)), ...list.filter(j => !live(j)).sort((a, b) => t(b) - t(a)).slice(0, 20)];
+}
+const jobLive = sid => roomJobs(sid).filter(j => j.state === 'queued' || j.state === 'running').length;
+function jobWhen(j){
+  const at = x => { const d = new Date(x), today = new Date().toDateString() === d.toDateString(); return (today ? '' : `${d.getMonth()+1}월 ${d.getDate()}일 `) + crewHm(x); };
+  if (j.state === 'running' && j.started_at) return `${at(j.started_at)} 시작 · ${Math.max(1, Math.round((Date.now() - new Date(j.started_at)) / 60e3))}분째`;
+  if (j.state === 'queued') return j.created_at ? `${at(j.created_at)} 받음` : '';
+  return j.finished_at ? at(j.finished_at) : j.created_at ? at(j.created_at) : '';
+}
+function crewJobs(sid){
+  const list = roomJobs(sid);
+  if (!list.length) return '<p class="job-empty">아직 맡긴 일감이 없어요. 봇에게 일을 맡기면 여기에 쌓이고, 누가 하고 있는지·끝났는지 보여요.</p>';
+  const rows = list.map(j => {
+    const who = j.from_bot ? `${esc(j.from_bot)} → ${esc(j.bot)}` : j.state === 'handed' && j.handed_to ? `${esc(j.bot)} → ${esc(j.handed_to)}` : esc(j.bot);
+    const c = crewAll.find(x => x.bot === j.bot), off = (j.state === 'running' || j.state === 'queued') && c && crewSt(c);
+    return `<li class="job-row"><span class="job-st st-${esc(j.state)}">${esc(JOB_LABEL[j.state] || j.state)}</span><div class="job-b"><div class="job-t">${esc(j.title || '(제목 없음)')}</div><div class="job-m">${who}${jobWhen(j) ? ' · ' + esc(jobWhen(j)) : ''}${off ? ` · <span class="job-warn">⚠ ${esc(aName(c))} ${esc(off.text)}</span>` : ''}</div></div></li>`;
+  }).join('');
+  return `<ul class="crew-list">${rows}</ul><p class="job-empty">봇이 실제로 실행한 일감만 보여요(1분쯤 늦게 바뀜). 한도에 걸리거나 멈추면 다른 봇이 이어받아요.</p>`;
+}
+const jobBtn = sid => { const n = jobLive(sid); return `${CREW_IC.jobs}<span>일감</span>${n ? `<span class="job-live">${n}</span>` : ''}`; };
+function crewJobsRefresh(){
+  if (!chatSid || !isCrewRoom(chatSid)) return;
+  const p = document.querySelector('#crewJobs .crew-panel-b'), b = document.querySelector('.crew-jobs');
+  if (p){ const h = crewJobs(chatSid); if (p._h !== h){ p._h = h; p.innerHTML = h; } }
+  if (b){ const h = jobBtn(chatSid); if (b._h !== h){ b._h = h; b.innerHTML = h; b.setAttribute('aria-label', `일감 · 하는 중 ${jobLive(chatSid)}개`); } }
+}
 function crewChat(sid, msgs, wasOpen, atEnd, canWrite){
   const curTalk = talkOf([...msgs].reverse().find(m => m.role === 'user' && talkOf(m.text))?.text) || '활발';
   const [stackHtml, stackLabel] = crewStack(crewWait(msgs)), inner = crewList(msgs);
@@ -1496,6 +1549,7 @@ function crewChat(sid, msgs, wasOpen, atEnd, canWrite){
     const gt = root.querySelector('#crewTalk'); if (gt) gt.textContent = curTalk;
     put(root.querySelector('#crewMembers .crew-panel-b'), crewPanel(msgs));
     put(root.querySelector('#crewSettings .crew-panel-b'), crewSettings(curTalk));
+    crewJobsRefresh();
     return;
   }
   const pane = (id, title, label, body) => `<aside class="crew-panel" id="${id}" hidden aria-label="${label}"><div class="crew-panel-h"><h2>${title}</h2><button class="crew-x" type="button" data-shut aria-label="${label} 칸 닫기">${CREW_IC.x}</button></div><div class="crew-panel-b">${body}</div></aside>`;
@@ -1506,20 +1560,22 @@ function crewChat(sid, msgs, wasOpen, atEnd, canWrite){
   const R = ROOMS[sid] || CREW;
   openModal(`<div class="crew${roomPage ? ' is-page' : ''}"><div class="crew-head"><h1 class="crew-title"><button class="room-pick" type="button" data-room-menu title="방 바꾸기">${isGroupRoom(sid) ? '👥 ' : ''}${esc(R.name)} <span aria-hidden="true">▾</span></button></h1><span class="crew-desc">${esc(isGroupRoom(sid) ? roomLine(sid) : R.role)}</span><span class="crew-sp"></span>`
     + `<button class="crew-stack" type="button" aria-expanded="false" aria-controls="crewMembers" aria-label="${esc(stackLabel)}">${stackHtml}</button>`
+    + `<button class="crew-jobs" type="button" aria-expanded="false" aria-controls="crewJobs" aria-label="일감 · 하는 중 ${jobLive(sid)}개">${jobBtn(sid)}</button>`
     + (canWrite ? `<button class="crew-gear" type="button" aria-expanded="false" aria-controls="crewSettings" aria-label="설정">${CREW_IC.gear}<span id="crewTalk">${esc(curTalk)}</span></button>` : '')
     + `<button class="crew-x" type="button" data-close aria-label="닫기">${CREW_IC.x}</button></div>`
     + (isGroupRoom(sid) ? `<div class="room-ppl">${esc(roomLine(sid))}</div>` : '')
     + `<div class="crew-main"><div class="crew-col"><div class="crew-chat" id="cBox">${chatHtml = inner}</div>${input}</div><button class="crew-dim" type="button" aria-label="칸 닫기" hidden></button>`
-    + pane('crewMembers', `참가자 ${crew.length + roomHumans(sid).length}`, '참가자', crewPanel(msgs)) + (canWrite ? pane('crewSettings', '설정', '설정', crewSettings(curTalk)) : '')
+    + pane('crewMembers', `참가자 ${crew.length + roomHumans(sid).length}`, '참가자', crewPanel(msgs)) + pane('crewJobs', '일감', '일감', crewJobs(sid)) + (canWrite ? pane('crewSettings', '설정', '설정', crewSettings(curTalk)) : '')
     + `</div><div class="crew-toast" role="status" hidden></div></div>`);
   const r = $('#modal .crew'), chat = $('#cBox'); chat.scrollTop = chat.scrollHeight;
   chat.addEventListener('scroll', () => { if (chat.scrollTop < 60) crewLoadMore(sid); }, {passive: true});
   // 참가자·설정 칸은 하나만 열림(같은 버튼을 다시 누르면 닫힘). 폰에선 덮개도 같이(PC는 CSS가 덮개를 숨김)
-  const panes = {members: [r.querySelector('#crewMembers'), r.querySelector('.crew-stack')], settings: [r.querySelector('#crewSettings'), r.querySelector('.crew-gear')]};
+  const panes = {members: [r.querySelector('#crewMembers'), r.querySelector('.crew-stack')], settings: [r.querySelector('#crewSettings'), r.querySelector('.crew-gear')], jobs: [r.querySelector('#crewJobs'), r.querySelector('.crew-jobs')]};
   const showPane = which => { let any = false; for (const k in panes){ const [p, b] = panes[k]; if (!p || !b) continue; const on = k === which && p.hidden; p.hidden = !on; b.setAttribute('aria-expanded', String(on)); any = any || on; } r.querySelector('.crew-dim').hidden = !any; };
   r.addEventListener('click', async e => {
     if (e.target.closest('.crew-stack')) return showPane('members');
     if (e.target.closest('.crew-gear')) return showPane('settings');
+    if (e.target.closest('.crew-jobs')) return showPane('jobs');
     if (e.target.closest('.crew-dim,[data-shut]')) return showPane(null);
     if (e.target.closest('[data-more]')) return crewLoadMore(sid);
     const a = e.target.closest('.crew-rp');
