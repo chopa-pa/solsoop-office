@@ -1130,16 +1130,25 @@ function crewWait(msgs){
     return want.includes(aName(c)) && !(said && said.id > u.id);
   }).map(aName));
 }
+// 12-20 참가자에 사람도: 쵸파파(늘), 회의실은 쵸파맘, 친구 방은 들어온 친구
+function roomHumans(sid){
+  if (isGroupRoom(sid)){
+    const rid = +sid.slice(1);
+    return [['쵸파파', '운영자']].concat(invites.filter(i => i.kind === 'person' && i.room_id === rid && i.state === 'joined' && new Date(i.expires_at) > Date.now()).map(i => [i.name, '초대한 사람']));
+  }
+  return [['쵸파파', '운영자'], ['쵸파맘', '운영자']];
+}
+const humanRows = sid => roomHumans(sid).map(([n, r]) => `<li class="crew-row"><span class="crew-av" style="display:grid;place-items:center" aria-hidden="true">👤</span><div class="crew-row-t"><div class="crew-row-1"><span class="crew-nm">${esc(n)}</span></div><div class="crew-role">${esc(r)}</div></div></li>`).join('');
 function crewPanel(msgs){
   const w = crewWait(msgs);
-  return `<ul class="crew-list">${crew.map(c => {
+  return `<ul class="crew-list">${humanRows(chatSid)}${crew.map(c => {
     const said = [...msgs].reverse().find(m => m.role === 'staff' && m.bot === c.bot), on = w.has(aName(c)), st = crewSt(c);
     return `<li class="crew-row${on ? ' is-waiting' : st ? ' is-off' : ''}">${crewAv(c)}<div class="crew-row-t"><div class="crew-row-1"><span class="crew-nm">${esc(aName(c))}</span>${crewTag(c.bot)}</div><div class="crew-role">${esc(c.role || '')}</div></div>${st && !on ? `<span class="crew-state is-off">⚠ ${esc(st.text)}</span>` : `<span class="crew-state">${on ? '답 기다리는 중' : `대기${said ? ' · ' + ago(said.at) + ' 말함' : ''}`}</span>`}</li>`;
   }).join('')}</ul>`;
 }
 // AI 한자리 버전(회의실 화면 + 맥 수신기 공통, agentpeerchat/VERSION 과 같은 값으로 함께 올림)
 // 규칙: 첫째=호환 깨짐·데이터 구조, 둘째=새 기능·화면(셋째 0), 셋째=버그·문구·작은 UI. 공개하는 날 1.0.0
-const AIH_VERSION = '0.12.0';
+const AIH_VERSION = '0.12.1';
 // 회의실 설정 칸(12-17, 12-18 v0.4.0 모양): 대화 정도·참가자(닉네임·맡은 일)·지난 단톡방. 봇 성격 고치기는 다음 단계에서 참가자 줄 › 로
 const talkDesc = k => `<b>${esc(k)}</b> — ${esc(TALK.find(t => t[0] === k)?.[1] || '').replace('(사용량 많음)', '<span class="crew-cost">(사용량 많음)</span>')}`;
 // ---------- 12-20 AI 초대(Pachat 식): 초대 글을 AI 에게 붙여 넣으면 스스로 들어옴. 만들기·취소는 DB 함수(운영자만) ----------
@@ -1369,7 +1378,7 @@ function crewSettings(curTalk){
   const seg = `<div class="crew-sec" role="heading" aria-level="3">대화 정도</div><div class="crew-seg" role="radiogroup" aria-label="대화 정도">${TALK.map(([k, d]) => `<button type="button" role="radio" data-talk="${k}"${k === curTalk ? ' class="is-on"' : ''} aria-checked="${k === curTalk}" title="${esc(d)}">${k}</button>`).join('')}</div><p class="crew-seg-d">${talkDesc(curTalk)}</p>`;
   const go = CREW_IC.go.replace('<svg', '<svg class="crew-go"');
   const people = crew.map(c => `<li class="crew-row">${crewAv(c)}<div class="crew-row-t"><div class="crew-row-1"><span class="crew-nm">${esc(aName(c))}</span>${crewTag(c.bot)}</div><div class="crew-role">@${esc(c.bot)} · ${esc(c.role || '')}</div></div>${go}</li>`).join('');
-  return `${seg}${hostSection(chatSid)}${crewInvites()}<div class="crew-sec" role="heading" aria-level="3">참가자</div><ul class="crew-list">${people}</ul><div class="crew-next">봇 성격·끼어들기 설정은 다음 단계에서 여기서 고칠 수 있게 합니다.<ul><li>닉네임</li><li>성격·말투</li><li>끼어들기 정도</li></ul></div><div class="crew-foot"><button class="crew-btn" type="button" data-room="team">지난 단톡방 보기${go}</button><button class="crew-ver crew-reload" type="button" title="눌러서 새로고침">AI 한자리 v${AIH_VERSION} · 새로고침</button></div><div class="crew-foot"><button class="crew-btn" type="button" data-out="local">이 기기에서 나가기</button><button class="crew-btn" type="button" data-out="global" title="폰을 잃어버렸을 때">모든 기기에서 나가기</button></div>`;
+  return `${seg}${hostSection(chatSid)}${crewInvites()}<div class="crew-sec" role="heading" aria-level="3">참가자</div><ul class="crew-list">${isGroupRoom(chatSid) ? '' : humanRows(chatSid)}${people}</ul><div class="crew-next">봇 성격·끼어들기 설정은 다음 단계에서 여기서 고칠 수 있게 합니다.<ul><li>닉네임</li><li>성격·말투</li><li>끼어들기 정도</li></ul></div><div class="crew-foot"><button class="crew-btn" type="button" data-room="team">지난 단톡방 보기${go}</button><button class="crew-ver crew-reload" type="button" title="눌러서 새로고침">AI 한자리 v${AIH_VERSION} · 새로고침</button></div><div class="crew-foot"><button class="crew-btn" type="button" data-out="local">이 기기에서 나가기</button><button class="crew-btn" type="button" data-out="global" title="폰을 잃어버렸을 때">모든 기기에서 나가기</button></div>`;
 }
 // ---------- 회의실 v0.4.0 화면(Claude Design 인계 12-18): .crew 뼈대 ----------
 // 다시 그릴 땐 .crew-chat 안쪽·머리줄 얼굴·칸 내용만 바꾸고 입력 줄(.crew-in)은 그대로 둔다(한글 조합·커서 유지)
@@ -1501,7 +1510,7 @@ function crewChat(sid, msgs, wasOpen, atEnd, canWrite){
     + `<button class="crew-x" type="button" data-close aria-label="닫기">${CREW_IC.x}</button></div>`
     + (isGroupRoom(sid) ? `<div class="room-ppl">${esc(roomLine(sid))}</div>` : '')
     + `<div class="crew-main"><div class="crew-col"><div class="crew-chat" id="cBox">${chatHtml = inner}</div>${input}</div><button class="crew-dim" type="button" aria-label="칸 닫기" hidden></button>`
-    + pane('crewMembers', `참가자 ${crew.length}`, '참가자', crewPanel(msgs)) + (canWrite ? pane('crewSettings', '설정', '설정', crewSettings(curTalk)) : '')
+    + pane('crewMembers', `참가자 ${crew.length + roomHumans(sid).length}`, '참가자', crewPanel(msgs)) + (canWrite ? pane('crewSettings', '설정', '설정', crewSettings(curTalk)) : '')
     + `</div><div class="crew-toast" role="status" hidden></div></div>`);
   const r = $('#modal .crew'), chat = $('#cBox'); chat.scrollTop = chat.scrollHeight;
   chat.addEventListener('scroll', () => { if (chat.scrollTop < 60) crewLoadMore(sid); }, {passive: true});
