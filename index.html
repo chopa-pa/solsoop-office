@@ -247,6 +247,7 @@ body.roomPage .chat{flex:1;max-height:none;min-height:0}
 /* ── 머리줄: 48px 한 줄 ── */
 .crew-head{flex:none;display:flex;align-items:center;gap:6px;height:48px;padding:0 8px 0 14px;background:var(--card);border-bottom:1px solid var(--border)}
 .crew-title{margin:0;font-size:16px;line-height:22px;font-weight:700;white-space:nowrap}
+.room-ppl{flex:none;padding:4px 14px;font-size:12px;line-height:16px;color:var(--muted-fg);background:var(--card);border-bottom:1px solid var(--border);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .crew-desc{display:none;font-size:13px;line-height:18px;color:var(--muted-fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .crew-head .crew-sp{flex:1;min-width:0}
 .crew-stack,.crew-gear,.crew-x{display:inline-flex;align-items:center;height:36px;border:0;border-radius:var(--radius-pill);background:none}
@@ -476,6 +477,7 @@ body.roomPage .chat{flex:1;max-height:none;min-height:0}
 @media (min-width:900px){
   .crew-head{height:56px;gap:10px;padding:0 16px 0 24px}
   .crew-desc{display:block}
+  .room-ppl{display:none}
   .crew-chat{padding:20px max(24px,calc((100% - 760px)/2)) 16px}
   .crew-msg.me{max-width:560px}
   .crew-in{flex-wrap:wrap;padding:10px max(24px,calc((100% - 760px)/2)) 12px}
@@ -678,7 +680,7 @@ async function load(){
     sb.from('office_crew').select('*').order('sort'),
     sb.from('office_invites').select('id,kind,name,role,state,expires_at,joined_at,note,created_by,room_id')
       .or('state.in.(pending,creating,ready,joined),expires_at.gt.' + new Date(Date.now() - 2 * 86400e3).toISOString()).order('id', {ascending:false}).limit(1000),
-    sb.from('office_rooms').select('id,name,bots,state,note').order('id')
+    sb.from('office_rooms').select('id,name,bots,state,note,host,reply_mode').order('id')
   ]);
   if (seq !== loadSeq) return;
   points = pp.data || []; game = Object.fromEntries((gg.data || []).map(g => [g.key, g.value || {}]));
@@ -1056,6 +1058,35 @@ const isGroupRoom = r => /^r[0-9]+$/.test(r || '');
 const isCrewRoom = r => r === 'crew' || isGroupRoom(r);
 const roomOf = sid => rooms.find(x => 'r' + x.id === sid);
 function crewFor(sid){ const r = roomOf(sid); if (!r) return crewAll; const b = r.bots.split(','); return crewAll.filter(c => b.includes(c.bot)); }
+// 방 이름 옆 작은 글씨: 이 방 사람(쵸파파 늘 맨 앞 + 들어온 친구) · 봇
+function roomLine(sid){
+  const rid = +sid.slice(1);
+  const ppl = invites.filter(i => i.kind === 'person' && i.room_id === rid && i.state === 'joined' && new Date(i.expires_at) > Date.now()).map(i => i.name);
+  const h = hostOf(sid).host;
+  return ['쵸파파'].concat(ppl).join(', ') + ' · ' + crewFor(sid).map(c => c.bot === h ? c.bot + '(방장)' : c.bot).join(', ');
+}
+// 12-20 방장: @ 없이 쓴 글을 방장 한 봇이 받을지(host) 방 봇 모두가 받을지(all). 정하지 않았으면 자리 순서 첫 봇(다리와 같음)
+function hostOf(sid){
+  const v = isGroupRoom(sid) ? {host: roomOf(sid)?.host, mode: roomOf(sid)?.reply_mode} : (game.crew_host || {});
+  const bots = crewFor(sid).map(c => c.bot);
+  return {host: bots.includes(v.host) ? v.host : (bots[0] || ''), mode: v.mode === 'all' ? 'all' : 'host'};
+}
+const hostDesc = (h, m) => m === 'all' ? '<b>모두</b> — @ 없이 쓴 글에 이 방 봇이 모두 답해요<span class="crew-cost">(사용량 많음)</span>.'
+  : `<b>방장만</b> — @ 없이 쓴 글은 방장 ${esc(h)}가 답해요. 다른 봇은 대화 정도에 따라 끼어들어요(조용이면 방장만).`;
+function hostSection(sid){
+  const {host, mode} = hostOf(sid);
+  const bots = crewFor(sid).map(c => c.bot);
+  const btn = (attr, v, label, on) => `<button type="button" role="radio" ${attr}="${esc(v)}"${on ? ' class="is-on"' : ''} aria-checked="${on}">${esc(label)}</button>`;
+  return `<div class="crew-sec" role="heading" aria-level="3">방장</div><div class="crew-seg" role="radiogroup" aria-label="방장">${bots.map(b => btn('data-host', b, b, b === host)).join('')}</div>`
+    + `<div class="crew-sec" role="heading" aria-level="3">@ 없이 쓰면</div><div class="crew-seg" role="radiogroup" aria-label="@ 없이 쓰면">${btn('data-hmode', 'host', '방장만', mode === 'host')}${btn('data-hmode', 'all', '모두', mode === 'all')}</div><p class="crew-seg-d" id="hostD">${hostDesc(host, mode)}</p>`;
+}
+async function hostSave(sid, host, mode){
+  const {error} = isGroupRoom(sid) ? await sb.rpc('room_set', {p_id: +sid.slice(1), p_host: host, p_mode: mode})
+    : await sb.from('office_game').upsert({key: 'crew_host', value: {host, mode}});
+  if (error){ crewToast('바꾸지 못했어요: ' + error.message); return; }
+  crewToast(mode === 'all' ? '@ 없이 쓰면 모두 답해요' : `방장은 ${host}, @ 없이 쓰면 방장이 답해요`);
+  await load(); openChat(sid, true);
+}
 function syncRooms(){
   for (const k of Object.keys(ROOMS)) if (isGroupRoom(k)) delete ROOMS[k];
   rooms.filter(r => r.state === 'ready').forEach(r => { ROOMS['r' + r.id] = {id: 'r' + r.id, emoji: '👥', name: r.name, role: '초대한 사람과 봇이 함께'}; });
@@ -1108,7 +1139,7 @@ function crewPanel(msgs){
 }
 // AI 한자리 버전(회의실 화면 + 맥 수신기 공통, agentpeerchat/VERSION 과 같은 값으로 함께 올림)
 // 규칙: 첫째=호환 깨짐·데이터 구조, 둘째=새 기능·화면(셋째 0), 셋째=버그·문구·작은 UI. 공개하는 날 1.0.0
-const AIH_VERSION = '0.11.1';
+const AIH_VERSION = '0.12.0';
 // 회의실 설정 칸(12-17, 12-18 v0.4.0 모양): 대화 정도·참가자(닉네임·맡은 일)·지난 단톡방. 봇 성격 고치기는 다음 단계에서 참가자 줄 › 로
 const talkDesc = k => `<b>${esc(k)}</b> — ${esc(TALK.find(t => t[0] === k)?.[1] || '').replace('(사용량 많음)', '<span class="crew-cost">(사용량 많음)</span>')}`;
 // ---------- 12-20 AI 초대(Pachat 식): 초대 글을 AI 에게 붙여 넣으면 스스로 들어옴. 만들기·취소는 DB 함수(운영자만) ----------
@@ -1310,6 +1341,8 @@ async function invCopyText(t){
 document.addEventListener('click', async e => {
   if (e.target.closest('[data-inv-ai]')){ invDialog(); return; }
   if (e.target.closest('[data-inv-person]')){ personDialog(); return; }
+  const hb = e.target.closest('[data-host],[data-hmode]');
+  if (hb && !hb.classList.contains('is-on')){ const v = hostOf(chatSid); hostSave(chatSid, hb.dataset.host || v.host, hb.dataset.hmode || v.mode); return; }
   if (e.target.closest('[data-room-new]')){ document.querySelector('.room-menu')?.remove(); roomDialog(); return; }
   const rmb = e.target.closest('[data-room-menu]');
   if (rmb){ roomMenu(rmb); return; }
@@ -1336,7 +1369,7 @@ function crewSettings(curTalk){
   const seg = `<div class="crew-sec" role="heading" aria-level="3">대화 정도</div><div class="crew-seg" role="radiogroup" aria-label="대화 정도">${TALK.map(([k, d]) => `<button type="button" role="radio" data-talk="${k}"${k === curTalk ? ' class="is-on"' : ''} aria-checked="${k === curTalk}" title="${esc(d)}">${k}</button>`).join('')}</div><p class="crew-seg-d">${talkDesc(curTalk)}</p>`;
   const go = CREW_IC.go.replace('<svg', '<svg class="crew-go"');
   const people = crew.map(c => `<li class="crew-row">${crewAv(c)}<div class="crew-row-t"><div class="crew-row-1"><span class="crew-nm">${esc(aName(c))}</span>${crewTag(c.bot)}</div><div class="crew-role">@${esc(c.bot)} · ${esc(c.role || '')}</div></div>${go}</li>`).join('');
-  return `${seg}${crewInvites()}<div class="crew-sec" role="heading" aria-level="3">참가자</div><ul class="crew-list">${people}</ul><div class="crew-next">봇 성격·끼어들기 설정은 다음 단계에서 여기서 고칠 수 있게 합니다.<ul><li>닉네임</li><li>성격·말투</li><li>끼어들기 정도</li></ul></div><div class="crew-foot"><button class="crew-btn" type="button" data-room="team">지난 단톡방 보기${go}</button><button class="crew-ver crew-reload" type="button" title="눌러서 새로고침">AI 한자리 v${AIH_VERSION} · 새로고침</button></div><div class="crew-foot"><button class="crew-btn" type="button" data-out="local">이 기기에서 나가기</button><button class="crew-btn" type="button" data-out="global" title="폰을 잃어버렸을 때">모든 기기에서 나가기</button></div>`;
+  return `${seg}${hostSection(chatSid)}${crewInvites()}<div class="crew-sec" role="heading" aria-level="3">참가자</div><ul class="crew-list">${people}</ul><div class="crew-next">봇 성격·끼어들기 설정은 다음 단계에서 여기서 고칠 수 있게 합니다.<ul><li>닉네임</li><li>성격·말투</li><li>끼어들기 정도</li></ul></div><div class="crew-foot"><button class="crew-btn" type="button" data-room="team">지난 단톡방 보기${go}</button><button class="crew-ver crew-reload" type="button" title="눌러서 새로고침">AI 한자리 v${AIH_VERSION} · 새로고침</button></div><div class="crew-foot"><button class="crew-btn" type="button" data-out="local">이 기기에서 나가기</button><button class="crew-btn" type="button" data-out="global" title="폰을 잃어버렸을 때">모든 기기에서 나가기</button></div>`;
 }
 // ---------- 회의실 v0.4.0 화면(Claude Design 인계 12-18): .crew 뼈대 ----------
 // 다시 그릴 땐 .crew-chat 안쪽·머리줄 얼굴·칸 내용만 바꾸고 입력 줄(.crew-in)은 그대로 둔다(한글 조합·커서 유지)
@@ -1462,10 +1495,11 @@ function crewChat(sid, msgs, wasOpen, atEnd, canWrite){
       + `<button class="crew-at" id="cAt" type="button" aria-label="직원 부르기(@)" aria-expanded="false" aria-controls="atPop">@</button><textarea class="crew-input" id="cIn" rows="1" aria-label="회의실에 쓸 글" placeholder="@로 부르기" title="@로 부를 직원을 고르세요(@모두 = 다섯 모두)"></textarea><span class="crew-hint">@모두 = 다섯 모두 · Ctrl+Enter로도 보냅니다</span><button class="crew-send" id="cGo" type="submit" aria-label="보내기" disabled>${CREW_IC.send}</button></form>`
     : `<div class="crew-locked">${CREW_IC.lock}<p>회의실은 지금 잠겨 있습니다. 읽기만 됩니다.</p><button class="crew-btn" type="button" data-room="team">다른 방 보기</button></div>`;
   const R = ROOMS[sid] || CREW;
-  openModal(`<div class="crew${roomPage ? ' is-page' : ''}"><div class="crew-head"><h1 class="crew-title"><button class="room-pick" type="button" data-room-menu title="방 바꾸기">${isGroupRoom(sid) ? '👥 ' : ''}${esc(R.name)} <span aria-hidden="true">▾</span></button></h1><span class="crew-desc">${esc(R.role)}</span><span class="crew-sp"></span>`
+  openModal(`<div class="crew${roomPage ? ' is-page' : ''}"><div class="crew-head"><h1 class="crew-title"><button class="room-pick" type="button" data-room-menu title="방 바꾸기">${isGroupRoom(sid) ? '👥 ' : ''}${esc(R.name)} <span aria-hidden="true">▾</span></button></h1><span class="crew-desc">${esc(isGroupRoom(sid) ? roomLine(sid) : R.role)}</span><span class="crew-sp"></span>`
     + `<button class="crew-stack" type="button" aria-expanded="false" aria-controls="crewMembers" aria-label="${esc(stackLabel)}">${stackHtml}</button>`
     + (canWrite ? `<button class="crew-gear" type="button" aria-expanded="false" aria-controls="crewSettings" aria-label="설정">${CREW_IC.gear}<span id="crewTalk">${esc(curTalk)}</span></button>` : '')
     + `<button class="crew-x" type="button" data-close aria-label="닫기">${CREW_IC.x}</button></div>`
+    + (isGroupRoom(sid) ? `<div class="room-ppl">${esc(roomLine(sid))}</div>` : '')
     + `<div class="crew-main"><div class="crew-col"><div class="crew-chat" id="cBox">${chatHtml = inner}</div>${input}</div><button class="crew-dim" type="button" aria-label="칸 닫기" hidden></button>`
     + pane('crewMembers', `참가자 ${crew.length}`, '참가자', crewPanel(msgs)) + (canWrite ? pane('crewSettings', '설정', '설정', crewSettings(curTalk)) : '')
     + `</div><div class="crew-toast" role="status" hidden></div></div>`);
