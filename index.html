@@ -1058,7 +1058,7 @@ const roomOf = sid => rooms.find(x => 'r' + x.id === sid);
 function crewFor(sid){ const r = roomOf(sid); if (!r) return crewAll; const b = r.bots.split(','); return crewAll.filter(c => b.includes(c.bot)); }
 function syncRooms(){
   for (const k of Object.keys(ROOMS)) if (isGroupRoom(k)) delete ROOMS[k];
-  rooms.filter(r => r.state === 'ready').forEach(r => { ROOMS['r' + r.id] = {id: 'r' + r.id, emoji: '👥', name: r.name, role: '친구 방 · 초대한 사람과 봇이 함께'}; });
+  rooms.filter(r => r.state === 'ready').forEach(r => { ROOMS['r' + r.id] = {id: 'r' + r.id, emoji: '👥', name: r.name, role: '초대한 사람과 봇이 함께'}; });
 }
 // 기본 방 = office_game 의 default_room. 되돌리기 때 {"room":"team"} 으로 바꾸면 화면을 다시 올리지 않아도 단톡방이 열리고 회의실은 잠김
 const defRoom = () => game.default_room?.room === 'team' ? 'team' : 'crew';
@@ -1108,7 +1108,7 @@ function crewPanel(msgs){
 }
 // AI 한자리 버전(회의실 화면 + 맥 수신기 공통, agentpeerchat/VERSION 과 같은 값으로 함께 올림)
 // 규칙: 첫째=호환 깨짐·데이터 구조, 둘째=새 기능·화면(셋째 0), 셋째=버그·문구·작은 UI. 공개하는 날 1.0.0
-const AIH_VERSION = '0.11.0';
+const AIH_VERSION = '0.11.1';
 // 회의실 설정 칸(12-17, 12-18 v0.4.0 모양): 대화 정도·참가자(닉네임·맡은 일)·지난 단톡방. 봇 성격 고치기는 다음 단계에서 참가자 줄 › 로
 const talkDesc = k => `<b>${esc(k)}</b> — ${esc(TALK.find(t => t[0] === k)?.[1] || '').replace('(사용량 많음)', '<span class="crew-cost">(사용량 많음)</span>')}`;
 // ---------- 12-20 AI 초대(Pachat 식): 초대 글을 AI 에게 붙여 넣으면 스스로 들어옴. 만들기·취소는 DB 함수(운영자만) ----------
@@ -1121,7 +1121,8 @@ function crewInvites(){
     const ppl = invites.filter(i => i.kind === 'person' && i.room_id === rid && ['ready','joined'].includes(i.state) && new Date(i.expires_at) > Date.now());
     const rn = rooms.find(r => r.id === rid)?.note;
     const rows = ppl.map(i => `<li class="crew-inv"><div class="crew-row-t"><div class="crew-row-1"><span class="crew-nm">👤 ${esc(i.name)}</span></div><div class="crew-role">${i.state === 'joined' ? '들어옴' : '링크 보냄'} · ${left(i)}</div></div><div class="crew-inv-a"><button class="crew-btn sm" type="button" data-inv-x="${i.id}">내보내기</button></div></li>`).join('');
-    return `<div class="crew-sec" role="heading" aria-level="3">이 방에 초대</div><div class="inv-btns"><button class="crew-btn" type="button" data-inv-person>👤 사람 초대</button><button class="crew-btn" type="button" data-room-close="${rid}">방 닫기</button></div>${rn ? `<p class="inv-d" style="margin-top:8px">⚠ ${esc(rn)}</p>` : ''}${rows ? `<ul class="crew-list">${rows}</ul>` : '<p class="inv-d" style="margin-top:8px">아직 초대한 사람이 없어요.</p>'}`;
+    const me = `<li class="crew-inv"><div class="crew-row-t"><div class="crew-row-1"><span class="crew-nm">👤 쵸파파</span></div><div class="crew-role">운영자 · 늘 있음</div></div></li>`;
+    return `<div class="crew-sec" role="heading" aria-level="3">이 방 사람</div><div class="inv-btns"><button class="crew-btn" type="button" data-inv-person>👤 사람 초대</button><button class="crew-btn" type="button" data-room-close="${rid}">방 닫기</button></div>${rn ? `<p class="inv-d" style="margin-top:8px">⚠ ${esc(rn)}</p>` : ''}<ul class="crew-list">${me}${rows}</ul>${rows ? '' : '<p class="inv-d" style="margin-top:8px">아직 초대한 사람이 없어요.</p>'}`;
   }
   const recent = invites.filter(i => i.kind === 'ai' && (['pending','creating','ready','joined'].includes(i.state) || Date.now() - new Date(i.expires_at) < 2 * 86400e3)).slice(0, 8);
   const rows = recent.map(i => {
@@ -1130,7 +1131,7 @@ function crewInvites(){
       : ['pending','creating'].includes(i.state) ? `<button class="crew-btn sm" type="button" data-inv-x="${i.id}">취소</button>` : '';
     return `<li class="crew-inv"><div class="crew-row-t"><div class="crew-row-1"><span class="crew-nm">🤖 ${esc(i.name)}</span></div><div class="crew-role">${esc(INV_ST[i.state] || i.state)}${i.state === 'ready' ? ' · ' + left(i) : ''}${i.note && i.state === 'error' ? ' · ' + esc(i.note) : ''}</div></div><div class="crew-inv-a">${acts}</div></li>`;
   }).join('');
-  return `<div class="crew-sec" role="heading" aria-level="3">초대</div><div class="inv-btns"><button class="crew-btn" type="button" data-inv-ai>🤖 AI 초대</button><button class="crew-btn" type="button" data-room-new>👥 친구 방 만들기</button></div><p class="inv-d" style="margin-top:6px">사람은 이 회의실이 아니라 친구 방에 초대해요(운영 이야기를 지키려고).</p>${rows ? `<ul class="crew-list">${rows}</ul>` : ''}`;
+  return `<div class="crew-sec" role="heading" aria-level="3">초대</div><div class="inv-btns"><button class="crew-btn" type="button" data-inv-ai>🤖 AI 초대</button><button class="crew-btn" type="button" data-room-new>＋ 방 만들기</button></div><p class="inv-d" style="margin-top:6px">사람은 이 회의실이 아니라 새로 만든 방에 초대해요(운영 이야기를 지키려고).</p>${rows ? `<ul class="crew-list">${rows}</ul>` : ''}`;
 }
 function invDialog(){
   document.querySelector('.inv-dlg')?.remove();
@@ -1206,7 +1207,7 @@ function roomDialog(){
   document.querySelector('.inv-dlg')?.remove();
   const d = document.createElement('div');
   d.className = 'inv-dlg';
-  d.innerHTML = `<div class="inv-box" role="dialog" aria-label="친구 방 만들기"><h3>👥 친구 방 만들기</h3>
+  d.innerHTML = `<div class="inv-box" role="dialog" aria-label="방 만들기"><h3>＋ 방 만들기</h3>
     <p class="inv-d">친구 여러 명과 봇이 같이 이야기하는 방이에요. 이 회의실과 따로라 운영 이야기는 보이지 않아요. 방을 만든 뒤 「사람 초대」로 친구마다 링크를 보내요.</p>
     <label>방 이름 <small>(20자 안)</small></label><input id="rName" maxlength="20" placeholder="예) 친구들 방">
     <label>들어갈 봇</label><div class="inv-bots">${crewAll.filter(c => c.bot === '클로드' || c.bot === '코덱스' || c.invite_id).map((c, k) => `<label class="inv-chk"><input type="checkbox" value="${esc(c.bot)}"${k === 0 ? ' checked' : ''}> ${esc(aName(c))}</label>`).join('')}</div>
@@ -1239,7 +1240,7 @@ function roomMenu(btn){
   const m = document.createElement('div');
   m.className = 'room-menu';
   const items = [['crew', '💬 ' + CREW.name], ...rooms.filter(r => r.state === 'ready').map(r => ['r' + r.id, '👥 ' + r.name])];
-  m.innerHTML = items.map(([id, n]) => `<button type="button" data-go-room="${id}"${id === chatSid ? ' class="is-on"' : ''}>${esc(n)}</button>`).join('') + '<hr><button type="button" data-room-new>＋ 친구 방 만들기</button>';
+  m.innerHTML = items.map(([id, n]) => `<button type="button" data-go-room="${id}"${id === chatSid ? ' class="is-on"' : ''}>${esc(n)}</button>`).join('') + '<hr><button type="button" data-room-new>＋ 방 만들기</button>';
   const r = btn.getBoundingClientRect();
   m.style.top = (r.bottom + 6) + 'px'; m.style.left = Math.max(8, r.left) + 'px';
   document.body.appendChild(m);
@@ -1271,8 +1272,8 @@ async function guestStart(){
   crew = hello.bots || []; crewMine = m => m.role === 'user' && m.who === hello.name + '(초대)';
   document.title = 'AI 한자리 · ' + hello.room_name;
   $('#gTitle').textContent = '👥 ' + hello.room_name;
-  const ppl = (hello.people || []).filter(n => n !== hello.name);
-  $('#gHi').innerHTML = `${esc(hello.name)}님, 쵸파파가 초대한 방이에요.${ppl.length ? ' 함께 있는 사람: ' + ppl.map(esc).join(', ') + '.' : ''} ${crew.map(c => '@' + esc(c.bot)).join(' ')} 처럼 부르면 봇이 답해요.`;
+  const ppl = ['쵸파파'].concat((hello.people || []).filter(n => n !== hello.name));
+  $('#gHi').innerHTML = `${esc(hello.name)}님, 쵸파파가 초대한 방이에요. 함께 있는 사람: ${ppl.map(esc).join(', ')}. ${crew.map(c => '@' + esc(c.bot)).join(' ')} 처럼 부르면 봇이 답해요.`;
   $('#gText').disabled = $('#gGo').disabled = false;
   const pull = async () => {
     const after = msgs.length > 10 ? msgs[msgs.length - 11].id : 0;   // 최근 10개는 상태(보내는 중→전달됨)도 다시 받음
