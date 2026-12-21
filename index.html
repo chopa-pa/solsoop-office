@@ -146,6 +146,17 @@ body.roomPage .chat{flex:1;max-height:none;min-height:0}
 .atpop .ico{width:22px;height:22px}
 .atpop .k{margin-left:auto;font-size:12px;color:var(--muted-fg)}
 /* 참가자 상태 */
+/* 12-21 작업공간(office_files + 비공개 버킷): 머리 버튼과 칸 */
+.ws-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin:6px 0 12px}
+.ws-thumb{position:relative;display:block;aspect-ratio:1;border:1px solid var(--muted);border-radius:10px;overflow:hidden;background:var(--muted);padding:0;cursor:pointer}
+.ws-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.ws-thumb span{position:absolute;left:0;right:0;bottom:0;padding:2px 6px;background:rgba(0,0,0,.45);color:#fff;font-size:11px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.ws-row{display:flex;align-items:center;gap:10px;width:100%;padding:9px 0;border:0;border-bottom:1px solid var(--muted);background:none;text-align:left;cursor:pointer;font:inherit;color:inherit}
+.ws-row:last-child{border-bottom:0}
+.ws-ic{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:8px;background:var(--muted);font-size:11px;font-weight:700;color:var(--sub);text-transform:uppercase}
+.ws-b{flex:1;min-width:0}
+.ws-n{font-size:14px;line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-m{font-size:12px;line-height:16px;color:var(--muted-fg)}
 .stack{display:inline-flex;align-items:center;gap:6px}
 .stack .ico{width:22px;height:22px;margin-left:-7px;border:2px solid #fff}
 .stack .ico:first-child{margin-left:0}
@@ -250,7 +261,7 @@ body.roomPage .chat{flex:1;max-height:none;min-height:0}
 .room-ppl{flex:none;padding:4px 14px;font-size:12px;line-height:16px;color:var(--muted-fg);background:var(--card);border-bottom:1px solid var(--border);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .crew-desc{display:none;font-size:13px;line-height:18px;color:var(--muted-fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .crew-head .crew-sp{flex:1;min-width:0}
-.crew-stack,.crew-gear,.crew-jobs,.crew-x{display:inline-flex;align-items:center;height:36px;border:0;border-radius:var(--radius-pill);background:none}
+.crew-stack,.crew-gear,.crew-jobs,.crew-ws,.crew-x{display:inline-flex;align-items:center;height:36px;border:0;border-radius:var(--radius-pill);background:none}
 .crew-stack{padding:0 8px 0 6px}
 .crew-stack img{position:relative;width:24px;height:24px;margin-left:-6px;border-radius:50%;object-fit:cover;background:#f7f4ee;box-shadow:0 0 0 2px var(--card)}
 .crew-stack img:first-child{margin-left:0}
@@ -299,6 +310,14 @@ body.roomPage .chat{flex:1;max-height:none;min-height:0}
 .crew-stack[aria-expanded=true],.crew-gear[aria-expanded=true],.crew-jobs[aria-expanded=true]{background:var(--accent);color:var(--accent-fg)}
 .crew-gear[aria-expanded=true] svg,.crew-jobs[aria-expanded=true] svg{color:var(--accent-fg)}
 /* 12-21 일감 판(office_jobs): 머리 「일감」 버튼과 칸 */
+.ws-cnt{font-size:12px;font-weight:700;color:var(--muted-fg)}
+.crew-gear span{white-space:nowrap}
+@media (max-width:520px){.crew-ws>span:not(.job-live):not(.ws-cnt),.crew-jobs>span:not(.job-live){display:none}.crew-ws,.crew-jobs{padding:0 9px}}
+@media (max-width:380px){.crew-gear #crewTalk{display:none}.crew-gear{padding:0 9px}.crew-stack .crew-n{display:none}}
+.crew-ws{gap:5px;padding:0 11px 0 9px;background:var(--muted);font-size:13px;line-height:18px;font-weight:600}
+.crew-ws svg{width:16px;height:16px;color:var(--sub)}
+.crew-ws[aria-expanded=true]{background:var(--accent);color:var(--accent-fg)}
+.crew-ws[aria-expanded=true] svg{color:var(--accent-fg)}
 .crew-jobs{gap:5px;padding:0 11px 0 9px;background:var(--muted);font-size:13px;line-height:18px;font-weight:600}
 .crew-jobs svg{width:16px;height:16px;color:var(--sub)}
 .crew-jobs .job-live{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--primary);color:#fff;font-size:11px;line-height:18px;text-align:center}
@@ -312,6 +331,15 @@ body.roomPage .chat{flex:1;max-height:none;min-height:0}
 .job-t{font-size:14px;line-height:20px;overflow-wrap:anywhere}
 .job-m{margin-top:2px;font-size:12px;line-height:16px;color:var(--muted-fg)}
 .job-m .job-warn{color:var(--danger-fg);font-weight:600}
+/* 12-21 사용량 표시(office_crew.usage): 참가자 줄 아래 창마다 막대 */
+.crew-use{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:4px;font-size:11.5px;line-height:16px;color:var(--muted-fg)}
+.use-w{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.use-bar{position:relative;width:44px;height:5px;border-radius:3px;background:var(--muted);overflow:hidden}
+.use-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--primary)}
+.use-w.mid .use-bar i{background:#e0a100}
+.use-w.hi .use-bar i{background:var(--danger-fg)}
+.use-w.hi .use-p{color:var(--danger-fg);font-weight:700}
+.use-age{color:var(--muted-fg);opacity:.8}
 .job-empty{margin:12px 0;font-size:13px;line-height:20px;color:var(--muted-fg)}
 .crew.is-page .crew-x{display:none}
 
@@ -705,6 +733,7 @@ async function load(){
   if (cr.data){ crewAll = cr.data; crew = crewFor(chatSid); }
   if (iv && iv.data) invites = iv.data;
   if (jb && jb.data){ jobs = jb.data; crewJobsRefresh(); }
+  if (chatSid && isCrewRoom(chatSid)) wsLoad(chatSid);
   judges = {review: jr.count || 0, manager: jm.count || 0};
   render(); sched(); if (gameOn) renderPick();
   if (openTask){ const t = tasks.find(x => x.id === openTask); if (t){ if (typing()) taskStale = true; else showTask(t.id, true); } }
@@ -1156,16 +1185,24 @@ function roomHumans(sid){
   return [['쵸파파', '운영자'], ['쵸파맘', '운영자']];
 }
 const humanRows = sid => roomHumans(sid).map(([n, r]) => `<li class="crew-row"><span class="crew-av" style="display:grid;place-items:center" aria-hidden="true">👤</span><div class="crew-row-t"><div class="crew-row-1"><span class="crew-nm">${esc(n)}</span></div><div class="crew-role">${esc(r)}</div></div></li>`).join('');
+// 12-21 사용량 표시: 클로드(rate_limit_event)·코덱스(세션 기록)의 한도 창별 사용률. 맥에서 1분쯤 늦게 옴
+function crewUse(c){
+  const u = c.usage; if (!u || !Array.isArray(u.w) || !u.w.length) return '';
+  const when = r => { if (!r) return ''; const d = new Date(r * 1000), today = new Date().toDateString() === d.toDateString(); return (today ? crewHm(d) : `${d.getMonth()+1}월 ${d.getDate()}일 ${crewHm(d)}`) + ' 초기화'; };
+  const age = u.at ? (Date.now() / 1000 - u.at) : 0;
+  const w = u.w.map(x => { const p = Math.max(0, Math.min(100, +x.p || 0)); return `<span class="use-w${p >= 90 ? ' hi' : p >= 70 ? ' mid' : ''}" title="${esc(x.k)} 한도 ${p}% 씀${x.r ? ' · ' + esc(when(x.r)) : ''}"><span>${esc(x.k)}</span><span class="use-bar"><i style="width:${p}%"></i></span><span class="use-p">${p}%</span></span>`; }).join('');
+  return `<div class="crew-use" aria-label="사용량">${w}${age > 3600 ? `<span class="use-age">${Math.round(age / 3600)}시간 전 기준</span>` : ''}</div>`;
+}
 function crewPanel(msgs){
   const w = crewWait(msgs);
   return `<ul class="crew-list">${humanRows(chatSid)}${crew.map(c => {
     const said = [...msgs].reverse().find(m => m.role === 'staff' && m.bot === c.bot), on = w.has(aName(c)), st = crewSt(c);
-    return `<li class="crew-row${on ? ' is-waiting' : st ? ' is-off' : ''}">${crewAv(c)}<div class="crew-row-t"><div class="crew-row-1"><span class="crew-nm">${esc(aName(c))}</span>${crewTag(c.bot)}</div><div class="crew-role">${esc(c.role || '')}</div></div>${st && !on ? `<span class="crew-state is-off">⚠ ${esc(st.text)}</span>` : `<span class="crew-state">${on ? '답 기다리는 중' : `대기${said ? ' · ' + ago(said.at) + ' 말함' : ''}`}</span>`}</li>`;
+    return `<li class="crew-row${on ? ' is-waiting' : st ? ' is-off' : ''}">${crewAv(c)}<div class="crew-row-t"><div class="crew-row-1"><span class="crew-nm">${esc(aName(c))}</span>${crewTag(c.bot)}</div><div class="crew-role">${esc(c.role || '')}</div>${crewUse(c)}</div>${st && !on ? `<span class="crew-state is-off">⚠ ${esc(st.text)}</span>` : `<span class="crew-state">${on ? '답 기다리는 중' : `대기${said ? ' · ' + ago(said.at) + ' 말함' : ''}`}</span>`}</li>`;
   }).join('')}</ul>`;
 }
 // AI 한자리 버전(회의실 화면 + 맥 수신기 공통, agentpeerchat/VERSION 과 같은 값으로 함께 올림)
 // 규칙: 첫째=호환 깨짐·데이터 구조, 둘째=새 기능·화면(셋째 0), 셋째=버그·문구·작은 UI. 공개하는 날 1.0.0
-const AIH_VERSION = '0.13.0';
+const AIH_VERSION = '0.15.0';
 // 회의실 설정 칸(12-17, 12-18 v0.4.0 모양): 대화 정도·참가자(닉네임·맡은 일)·지난 단톡방. 봇 성격 고치기는 다음 단계에서 참가자 줄 › 로
 const talkDesc = k => `<b>${esc(k)}</b> — ${esc(TALK.find(t => t[0] === k)?.[1] || '').replace('(사용량 많음)', '<span class="crew-cost">(사용량 많음)</span>')}`;
 // ---------- 12-20 AI 초대(Pachat 식): 초대 글을 AI 에게 붙여 넣으면 스스로 들어옴. 만들기·취소는 DB 함수(운영자만) ----------
@@ -1403,6 +1440,7 @@ const CREW_ATTACH = false;   // 파일 올리기(v0.5.0에서 켬). 꺼져 있�
 const CREW_AI_KEY = {클로드:'claude', 코덱스:'codex', 헤르메스:'hermes', 뮤즈:'meta', 피클:'pickle'};
 const crewSvg = (d, w = 2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const CREW_IC = {
+  ws: crewSvg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
   jobs: crewSvg('<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>'),
   gear: crewSvg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
   x: crewSvg('<path d="M6 6l12 12M18 6L6 18"/>'),
@@ -1496,6 +1534,67 @@ async function crewLoadMore(sid){
   crewLoading = true; crewLimit += 60;
   try { await openChat(sid, true); } finally { crewLoading = false; }
 }
+// 12-21 작업공간: 봇이 일감에서 만든 파일. 보관 장소는 부품으로 갈아 끼움(쵸파파 판 supabase / 나눠 줄 판 local)
+const WS_STORE_KIND = 'supabase';
+const WS_STORES = {
+  supabase: {
+    async list(room){ const {data, error} = await sb.from('office_files').select('id,room,bot,name,path,size,mime,created_at').eq('room', room).order('created_at', {ascending:false}).limit(200); if (error) throw error; return data || []; },
+    async urls(paths, download){ if (!paths.length) return {}; const {data, error} = await sb.storage.from('workspace').createSignedUrls(paths, 3600, download ? {download: true} : undefined); if (error) throw error; return Object.fromEntries((data || []).filter(x => x.signedUrl).map(x => [x.path, x.signedUrl])); }
+  },
+  local: {   // 나눠 줄 판: 각자 컴퓨터의 tools/files_server.py(127.0.0.1, 토큰). 주소·토큰은 이 기기 브라우저에만
+    base(){ try { return localStorage.getItem('ws_local_base') || 'http://127.0.0.1:8790'; } catch { return 'http://127.0.0.1:8790'; } },
+    token(){ try { return localStorage.getItem('ws_local_token') || ''; } catch { return ''; } },
+    async list(room){ const r = await fetch(`${this.base()}/list?room=${encodeURIComponent(room)}`, {headers: {'X-Token': this.token()}}); if (!r.ok) throw new Error('작업공간 서버 ' + r.status); return r.json(); },
+    async urls(paths, download){   // 파일 주소엔 긴 토큰 대신 1시간짜리 서명(e·s = HMAC-SHA256(토큰, 경로|e))
+      const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(this.token()), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
+      const e = String(Math.floor(Date.now() / 1000) + 3600), out = {};
+      for (const p of paths){
+        const sig = [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${p}|${e}`)))].map(b => b.toString(16).padStart(2, '0')).join('');
+        out[p] = `${this.base()}/f/${p.split('/').map(encodeURIComponent).join('/')}?e=${e}&s=${sig}${download ? '&dl=1' : ''}`;
+      }
+      return out;
+    }
+  }
+};
+const wsStore = WS_STORES[WS_STORE_KIND];
+let wsFiles = {}, wsThumbs = {};   // 방 → 파일 목록, 경로 → 미리보기 서명 주소
+const WS_IMG = /^image\/(png|jpe?g|gif|webp)$/;
+const WS_RISKY = /svg|html|javascript|xml/;   // 열면 스크립트가 돌 수 있는 종류는 받기로만
+const wsSize = n => n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB';
+async function wsLoad(room){
+  try { wsFiles[room] = await wsStore.list(room); } catch (e) { wsFiles[room] = wsFiles[room] || []; return; }
+  const need = wsFiles[room].filter(f => WS_IMG.test(f.mime || '') && !wsThumbs[f.path]).slice(0, 60).map(f => f.path);
+  try { Object.assign(wsThumbs, await wsStore.urls(need, false)); } catch {}
+  wsRefresh();
+}
+function crewWs(sid){
+  const list = wsFiles[sid];
+  if (!list) return '<p class="job-empty">불러오는 중…</p>';
+  if (!list.length) return '<p class="job-empty">아직 올라온 파일이 없어요. 봇에게 문서·그림을 만들어 달라고 하면 여기에 쌓여요.</p>';
+  const imgs = list.filter(f => WS_IMG.test(f.mime || '')), rest = list.filter(f => !WS_IMG.test(f.mime || ''));
+  const meta = f => `${esc(f.bot || '')} · ${esc(jobWhen({state: 'done', finished_at: f.created_at}))} · ${wsSize(f.size || 0)}`;
+  const ext = f => esc((f.name.match(/\.([A-Za-z0-9]{1,5})$/) || [,'파일'])[1]);
+  return (imgs.length ? `<div class="crew-sec">그림 ${imgs.length}</div><div class="ws-grid">${imgs.map(f => `<button class="ws-thumb" type="button" data-ws="${esc(f.path)}" title="${esc(f.name)} · ${meta(f)}">${wsThumbs[f.path] ? `<img src="${esc(wsThumbs[f.path])}" alt="${esc(f.name)}" loading="lazy">` : ''}<span>${esc(f.name)}</span></button>`).join('')}</div>` : '')
+    + (rest.length ? `<div class="crew-sec">문서 ${rest.length}</div>${rest.map(f => `<button class="ws-row" type="button" data-ws="${esc(f.path)}"><span class="ws-ic">${ext(f)}</span><span class="ws-b"><span class="ws-n" style="display:block">${esc(f.name)}</span><span class="ws-m" style="display:block">${meta(f)}</span></span></button>`).join('')}` : '')
+    + '<p class="job-empty">쵸파파·쵸파맘만 볼 수 있어요. 누르면 1시간짜리 주소로 열려요(HTML·SVG 는 받기로).</p>';
+}
+const wsBtn = sid => { const n = (wsFiles[sid] || []).length; return `${CREW_IC.ws}<span>작업공간</span>${n ? `<span class="ws-cnt">${n}</span>` : ''}`; };
+function wsRefresh(){
+  if (!chatSid || !isCrewRoom(chatSid)) return;
+  const p = document.querySelector('#crewWs .crew-panel-b'), b = document.querySelector('.crew-ws');
+  if (p){ const h = crewWs(chatSid); if (p._h !== h){ p._h = h; p.innerHTML = h; } }
+  if (b){ const h = wsBtn(chatSid); if (b._h !== h){ b._h = h; b.innerHTML = h; } }
+}
+async function wsOpen(path){
+  const f = Object.values(wsFiles).flat().find(x => x.path === path); if (!f) return;
+  const win = window.open('', '_blank');   // 팝업 막힘 피하려고 먼저 열고 주소는 뒤에
+  try {
+    const u = (await wsStore.urls([path], WS_RISKY.test(f.mime || '') || !/^(image|application\/pdf|text\/plain)/.test(f.mime || '')))[path];
+    if (!u) throw new Error('주소 없음');
+    if (win) win.location = u; else location.href = u;
+  } catch (e) { if (win) win.close(); toast('파일을 못 열었어요: ' + (e.message || e)); }
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-ws]'); if (b){ e.preventDefault(); wsOpen(b.dataset.ws); } });
 // 12-21 일감 판: 맥 수신기 일감(office_jobs, 1분쯤 늦음). 넘긴 일감은 넘겨받은 줄 하나로 「클로드 → 코덱스」
 const JOB_LABEL = {queued:'대기', running:'하는 중', done:'끝', failed:'멈춤', handed:'넘김', interrupted:'끊김'};
 const jobTarget = j => String(j.id || '').split(':').slice(1).join(':');
@@ -1549,7 +1648,7 @@ function crewChat(sid, msgs, wasOpen, atEnd, canWrite){
     const gt = root.querySelector('#crewTalk'); if (gt) gt.textContent = curTalk;
     put(root.querySelector('#crewMembers .crew-panel-b'), crewPanel(msgs));
     put(root.querySelector('#crewSettings .crew-panel-b'), crewSettings(curTalk));
-    crewJobsRefresh();
+    crewJobsRefresh(); wsRefresh();
     return;
   }
   const pane = (id, title, label, body) => `<aside class="crew-panel" id="${id}" hidden aria-label="${label}"><div class="crew-panel-h"><h2>${title}</h2><button class="crew-x" type="button" data-shut aria-label="${label} 칸 닫기">${CREW_IC.x}</button></div><div class="crew-panel-b">${body}</div></aside>`;
@@ -1560,22 +1659,24 @@ function crewChat(sid, msgs, wasOpen, atEnd, canWrite){
   const R = ROOMS[sid] || CREW;
   openModal(`<div class="crew${roomPage ? ' is-page' : ''}"><div class="crew-head"><h1 class="crew-title"><button class="room-pick" type="button" data-room-menu title="방 바꾸기">${isGroupRoom(sid) ? '👥 ' : ''}${esc(R.name)} <span aria-hidden="true">▾</span></button></h1><span class="crew-desc">${esc(isGroupRoom(sid) ? roomLine(sid) : R.role)}</span><span class="crew-sp"></span>`
     + `<button class="crew-stack" type="button" aria-expanded="false" aria-controls="crewMembers" aria-label="${esc(stackLabel)}">${stackHtml}</button>`
+    + `<button class="crew-ws" type="button" aria-expanded="false" aria-controls="crewWs" aria-label="작업공간">${wsBtn(sid)}</button>`
     + `<button class="crew-jobs" type="button" aria-expanded="false" aria-controls="crewJobs" aria-label="일감 · 하는 중 ${jobLive(sid)}개">${jobBtn(sid)}</button>`
     + (canWrite ? `<button class="crew-gear" type="button" aria-expanded="false" aria-controls="crewSettings" aria-label="설정">${CREW_IC.gear}<span id="crewTalk">${esc(curTalk)}</span></button>` : '')
     + `<button class="crew-x" type="button" data-close aria-label="닫기">${CREW_IC.x}</button></div>`
     + (isGroupRoom(sid) ? `<div class="room-ppl">${esc(roomLine(sid))}</div>` : '')
     + `<div class="crew-main"><div class="crew-col"><div class="crew-chat" id="cBox">${chatHtml = inner}</div>${input}</div><button class="crew-dim" type="button" aria-label="칸 닫기" hidden></button>`
-    + pane('crewMembers', `참가자 ${crew.length + roomHumans(sid).length}`, '참가자', crewPanel(msgs)) + pane('crewJobs', '일감', '일감', crewJobs(sid)) + (canWrite ? pane('crewSettings', '설정', '설정', crewSettings(curTalk)) : '')
+    + pane('crewMembers', `참가자 ${crew.length + roomHumans(sid).length}`, '참가자', crewPanel(msgs)) + pane('crewJobs', '일감', '일감', crewJobs(sid)) + pane('crewWs', '작업공간', '작업공간', crewWs(sid)) + (canWrite ? pane('crewSettings', '설정', '설정', crewSettings(curTalk)) : '')
     + `</div><div class="crew-toast" role="status" hidden></div></div>`);
   const r = $('#modal .crew'), chat = $('#cBox'); chat.scrollTop = chat.scrollHeight;
   chat.addEventListener('scroll', () => { if (chat.scrollTop < 60) crewLoadMore(sid); }, {passive: true});
   // 참가자·설정 칸은 하나만 열림(같은 버튼을 다시 누르면 닫힘). 폰에선 덮개도 같이(PC는 CSS가 덮개를 숨김)
-  const panes = {members: [r.querySelector('#crewMembers'), r.querySelector('.crew-stack')], settings: [r.querySelector('#crewSettings'), r.querySelector('.crew-gear')], jobs: [r.querySelector('#crewJobs'), r.querySelector('.crew-jobs')]};
+  const panes = {members: [r.querySelector('#crewMembers'), r.querySelector('.crew-stack')], settings: [r.querySelector('#crewSettings'), r.querySelector('.crew-gear')], jobs: [r.querySelector('#crewJobs'), r.querySelector('.crew-jobs')], ws: [r.querySelector('#crewWs'), r.querySelector('.crew-ws')]};
   const showPane = which => { let any = false; for (const k in panes){ const [p, b] = panes[k]; if (!p || !b) continue; const on = k === which && p.hidden; p.hidden = !on; b.setAttribute('aria-expanded', String(on)); any = any || on; } r.querySelector('.crew-dim').hidden = !any; };
   r.addEventListener('click', async e => {
     if (e.target.closest('.crew-stack')) return showPane('members');
     if (e.target.closest('.crew-gear')) return showPane('settings');
     if (e.target.closest('.crew-jobs')) return showPane('jobs');
+    if (e.target.closest('.crew-ws')){ wsLoad(sid); return showPane('ws'); }
     if (e.target.closest('.crew-dim,[data-shut]')) return showPane(null);
     if (e.target.closest('[data-more]')) return crewLoadMore(sid);
     const a = e.target.closest('.crew-rp');
